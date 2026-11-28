@@ -181,7 +181,8 @@ def market_open_for(hours, now=None) -> bool:
     weekdays, and the NSE holiday calendar apply.
     """
     now = now or datetime.now()
-    special = _special_session_hours(now) if hours == _DEFAULT_HOURS else None
+    normalized_hours = tuple(tuple(part) for part in hours)
+    special = _special_session_hours(now) if normalized_hours == _DEFAULT_HOURS else None
     if special is not None:
         return special[0] <= now.time() <= special[1]
 
