@@ -284,6 +284,52 @@ export function useGexByStrike(timestamp: string | null, index: string, liveMode
 }
 
 
+// ── useMarketStatus ────────────────────────────────────────────
+// The backend is authoritative, including explicitly configured special
+// weekend/holiday sessions. null means the exchange status is not confirmed.
+export interface MarketStatus {
+  index_name: string;
+  market_open: boolean;
+  reason: string;
+  session_hours?: [string, string];
+  special_session?: boolean;
+  live_available?: boolean;
+  timestamp?: string;
+}
+
+export function useMarketStatus(index: string) {
+  const [state, setState] = useState<{ key: string; data: MarketStatus | null }>({
+    key: '',
+    data: null,
+  });
+
+  useEffect(() => {
+    if (!index) return;
+    let active = true;
+    const load = async () => {
+      try {
+        const res = await fetch(`/api/market-status?index=${encodeURIComponent(index)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && typeof data?.market_open === 'boolean') {
+          setState({ key: index, data });
+        }
+      } catch {
+        // Retain the last confirmed exchange status through transient failures.
+      }
+    };
+
+    load();
+    const interval = window.setInterval(load, 15_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [index]);
+
+  return state.key === index ? state.data : null;
+}
+
 // ── useLastKnownSnapshot ───────────────────────────────────────
 // Reads /api/current only when LIVE mode is outside the instrument session.
 // The endpoint prefers an in-memory snapshot and falls back to the newest
