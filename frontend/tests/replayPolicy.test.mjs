@@ -124,3 +124,38 @@ test('initial replay remains empty when an instrument has no stored dates', asyn
   const { resolveInitialReplayDate } = await import('../src/replayPolicy.js');
   assert.equal(resolveInitialReplayDate('2026-11-18', []), null);
 });
+
+test('Live mode does not fall back until market status is confirmed', async () => {
+  const { resolveClosedMarketFallbackDate } = await import('../src/replayPolicy.js');
+  assert.equal(resolveClosedMarketFallbackDate('2026-11-28', ['2026-11-27'], {
+    liveMode: true, statusConfirmed: false, marketOpen: false,
+  }), null);
+});
+
+test('a confirmed OPEN special weekend session keeps today selected', async () => {
+  const { resolveClosedMarketFallbackDate } = await import('../src/replayPolicy.js');
+  assert.equal(resolveClosedMarketFallbackDate('2026-11-29', ['2026-11-29', '2026-11-27'], {
+    liveMode: true, statusConfirmed: true, marketOpen: true,
+  }), null);
+});
+
+test('a confirmed CLOSED weekend falls back to the newest date with snapshots', async () => {
+  const { resolveClosedMarketFallbackDate } = await import('../src/replayPolicy.js');
+  assert.equal(resolveClosedMarketFallbackDate('2026-11-28', ['2026-11-27', '2026-11-26'], {
+    liveMode: true, statusConfirmed: true, marketOpen: false,
+  }), '2026-11-27');
+});
+
+test('a confirmed CLOSED session keeps today when snapshots exist today', async () => {
+  const { resolveClosedMarketFallbackDate } = await import('../src/replayPolicy.js');
+  assert.equal(resolveClosedMarketFallbackDate('2026-11-29', ['2026-11-29', '2026-11-27'], {
+    liveMode: true, statusConfirmed: true, marketOpen: false,
+  }), null);
+});
+
+test('closed-market fallback respects an explicit user date selection', async () => {
+  const { resolveClosedMarketFallbackDate } = await import('../src/replayPolicy.js');
+  assert.equal(resolveClosedMarketFallbackDate('2026-11-28', ['2026-11-27'], {
+    liveMode: true, statusConfirmed: true, marketOpen: false, userSelectedDate: true,
+  }), null);
+});
