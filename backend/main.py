@@ -2166,7 +2166,11 @@ async def get_market_status(index: str = Query(default="NIFTY", description="Ins
     index_name = index.strip().upper()
     instrument_kind = app_settings.get_instrument_kind(index_name).upper()
     is_commodity = instrument_kind == "COMMODITY"
-    hours = ((9, 0), (23, 30)) if is_commodity else ((9, 15), (15, 30))
+    if is_commodity:
+        from scrip_master import mcx_hours
+        hours = mcx_hours(index_name)
+    else:
+        hours = ((9, 15), (15, 30))
     special_hours = None if is_commodity else _special_session_hours(now)
     market_open = market_open_for(hours, now=now)
 
