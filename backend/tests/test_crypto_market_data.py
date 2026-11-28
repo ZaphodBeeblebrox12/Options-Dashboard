@@ -102,3 +102,49 @@ def test_okx_hourly_intervals_use_documented_uppercase_bar_codes():
 
     assert len(bars) == 1
     assert session.calls[0][1]["bar"] == "2H"
+
+def test_kraken_adapter_maps_xbt_usd_ohlc_and_uses_supported_interval():
+    session = FakeSession({
+        "error": [],
+        "result": {
+            "XXBTZUSD": [[
+                "1795651200", "90000", "91000", "89500", "90500",
+                "90200", "12.5", 200
+            ]],
+            "last": "1795651200",
+        },
+    })
+    start, end = crypto._utc_day_bounds("2026-11-26")
+
+    bars = crypto._fetch_kraken("5m", start, end, session=session)
+
+    assert bars == [{
+        "time": 1795651200000,
+        "open": 90000.0,
+        "high": 91000.0,
+        "low": 89500.0,
+        "close": 90500.0,
+        "volume": 12.5,
+    }]
+    assert session.calls[0][0] == crypto.KRAKEN_OHLC
+    assert session.calls[0][1]["pair"] == "XBTUSD"
+    assert session.calls[0][1]["interval"] == 5
+
+
+def test_kraken_rejects_unsupported_intervals_and_exchange_errors():
+    start, end = crypto._utc_day_bounds("2026-11-26")
+    try:
+        crypto._fetch_kraken("3m", start, end, session=FakeSession({}))
+    except ValueError as exc:
+        assert "Unsupported Kraken interval" in str(exc)
+    else:
+        raise AssertionError("unsupported Kraken interval should be rejected")
+
+    session = FakeSession({"error": ["EQuery:Unknown asset pair"], "result": {}})
+    try:
+        crypto._fetch_kraken("1m", start, end, session=session)
+    except RuntimeError as exc:
+        assert "Unknown asset pair" in str(exc)
+    else:
+        raise AssertionError("Kraken API errors should be surfaced")
+
