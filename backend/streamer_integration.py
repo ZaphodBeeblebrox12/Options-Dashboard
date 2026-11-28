@@ -65,17 +65,9 @@ except ImportError as e:
 
 
 def is_market_open() -> bool:
-    """Equity session check (09:15–15:30 IST, Mon–Fri) + NSE holiday calendar
-    (v3.13). Delegates the holiday lookup to snapshot_engine so there is ONE
-    cached calendar per process, not two."""
-    from snapshot_engine import _is_trading_holiday
-    now = datetime.now()
-    if now.weekday() > 4:
-        return False
-    current_time = now.time()
-    if not (dt_time(9, 15, 0) <= current_time <= dt_time(15, 30, 0)):
-        return False
-    return not _is_trading_holiday()
+    """Equity session check, including explicitly configured NSE special sessions."""
+    from snapshot_engine import market_open_for
+    return market_open_for(((9, 15), (15, 30)))
 
 
 # =====================================================================
