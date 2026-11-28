@@ -1,9 +1,10 @@
-"""Public BTC/USDT spot candles from Binance and OKX.
+"""Public spot candles from Binance, OKX and Kraken.
 
-No credentials are used. These helpers fetch one UTC calendar day and return
-exchange-native OHLCV bars. Live updates are intentionally handled by the
-browser's public WebSocket connection, not by opening another backend broker
-session.
+No credentials are used. These helpers fetch a UTC calendar day and return
+venue-native OHLCV bars. Binance and OKX use BTC/USDT; Kraken uses XBT/USD
+(BTC/USD). Kraken's public OHLC endpoint is limited to 720 candles per interval.
+Live updates are handled by the browser's public WebSocket connection, not by
+opening another backend broker session.
 """
 from __future__ import annotations
 
