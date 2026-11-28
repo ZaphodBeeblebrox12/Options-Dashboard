@@ -1258,7 +1258,7 @@ async def get_strike_history(
 
 @app.get("/api/chart/crypto/candles")
 async def get_chart_crypto_candles(
-    exchange: str = Query(..., description="BINANCE or OKX"),
+    exchange: str = Query(..., description="BINANCE, OKX or KRAKEN"),
     interval: str = Query(default="5m"),
     date_str: str = Query(default=None, alias="date"),
 ):
@@ -1271,8 +1271,8 @@ async def get_chart_crypto_candles(
     from crypto_market_data import fetch_crypto_candles
 
     selected_exchange = exchange.strip().upper()
-    if selected_exchange not in ("BINANCE", "OKX"):
-        raise HTTPException(status_code=422, detail="exchange must be BINANCE or OKX")
+    if selected_exchange not in ("BINANCE", "OKX", "KRAKEN"):
+        raise HTTPException(status_code=422, detail="exchange must be BINANCE, OKX or KRAKEN")
     if not date_str:
         date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     try:
