@@ -41,7 +41,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from database import init_db, get_db
 from models import CurrentState, TimestampList
-from snapshot_engine import SnapshotEngine, is_market_open, market_open_for, _special_session_hours
+from snapshot_engine import SnapshotEngine, is_market_open, market_open_for, _special_session_hours, market_time_ist
 from streamer_integration import streamer_adapter, ANGEL_ONE_AVAILABLE, STREAMING_INDICES, TIER1_INDICES, TIER2_STOCKS
 from candle_builder import candle_builder
 from wall_scanner import wall_scanner
@@ -2162,7 +2162,7 @@ async def get_market_status(index: str = Query(default="NIFTY", description="Ins
     gates for equity sessions, allowing announced Muhurat or other special
     trading windows without treating every weekend as open.
     """
-    now = datetime.now()
+    now = market_time_ist()
     index_name = index.strip().upper()
     instrument_kind = app_settings.get_instrument_kind(index_name).upper()
     is_commodity = instrument_kind == "COMMODITY"
