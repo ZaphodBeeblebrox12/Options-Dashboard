@@ -159,3 +159,18 @@ test('closed-market fallback respects an explicit user date selection', async ()
     liveMode: true, statusConfirmed: true, marketOpen: false, userSelectedDate: true,
   }), null);
 });
+
+test('a confirmed CLOSED-to-OPEN transition resumes the current live date', async () => {
+  const { shouldResumeLiveDate } = await import('../src/replayPolicy.js');
+  assert.equal(shouldResumeLiveDate(false, true, true), true);
+});
+
+test('an OPEN special session is not treated as a closed-to-open transition on first load', async () => {
+  const { shouldResumeLiveDate } = await import('../src/replayPolicy.js');
+  assert.equal(shouldResumeLiveDate(null, true, true), false);
+});
+
+test('a market reopening does not override an explicit Replay date', async () => {
+  const { shouldResumeLiveDate } = await import('../src/replayPolicy.js');
+  assert.equal(shouldResumeLiveDate(false, true, false), false);
+});
