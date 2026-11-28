@@ -21,8 +21,8 @@ import { useWebSocket } from './hooks/useWebSocket';
 import { useSnapshots, useSnapshot, useGexHistory, useStrikeHistory, useAvailableDates, useLastKnownSnapshot, useMarketStatus } from './hooks/useApi';
 import { useAlertSettings, useAlertNotifications, AlertFiring } from './hooks/useAlerts';
 import { AlertTriangle, Info, WifiOff, Bell, Settings, X, ChevronDown } from 'lucide-react';
-import { hoursForType, isSessionOpen, fmtSessionRange, getMarketDateIST, InstrumentKind, SessionHours } from './session';
-import { canReturnToLive, resolveLiveStatus, resolveInitialReplayDate } from './replayPolicy.js';
+import { hoursForType, isSessionOpen, getMarketDateIST, InstrumentKind, SessionHours } from './session';
+import { canReturnToLive, resolveLiveStatus, resolveInitialReplayDate, resolveClosedMarketFallbackDate } from './replayPolicy.js';
 import { computeOiWalls } from './oiWalls.js';
 import { hasEligibleVolumeContract, hasStoredEligibleVolumeContract } from './zeroVolumePolicy.js';
 import { useIsMobile } from "./components/mobile/useIsMobile";
@@ -251,16 +251,21 @@ function App() {
   // same only after the backend has explicitly confirmed the market is CLOSED.
   // This avoids treating Saturday/Sunday as closed during a special session.
   useEffect(() => {
-    if (hasUserSelectedDateRef.current) return;
-    if (liveMode && marketStatus?.market_open !== false) return;
-    const fallbackDate = resolveInitialReplayDate(selectedDate, availableDates);
+    const fallbackDate = liveMode
+      ? resolveClosedMarketFallbackDate(selectedDate, availableDates, {
+          liveMode,
+          statusConfirmed: marketStatus !== null,
+          marketOpen: marketStatus?.market_open === true,
+          userSelectedDate: hasUserSelectedDateRef.current,
+        })
+      : resolveInitialReplayDate(selectedDate, availableDates, hasUserSelectedDateRef.current);
     if (!fallbackDate) return;
     setSelectedDate(fallbackDate);
     setCurrentIndex(-1);
     setIsPlaying(false);
     hasRestoredRef.current = false;
     scrollRestoredRef.current = false;
-  }, [liveMode, marketStatus?.market_open, selectedDate, availableDates]);
+  }, [liveMode, marketStatus, selectedDate, availableDates]);
 
   const [liveDataMap, setLiveDataMap] = useState<Record<string, any>>({});
   const [alertScope, setAlertScope] = useState<'viewed' | 'all'>('viewed');
@@ -584,7 +589,7 @@ function App() {
     : hasStoredEligibleVolumeContract;
   const eligibleOptions = React.useMemo(
     () => (normalizedOptions as any[]).filter(isSnapshotVolumeEligible),
-    [normalizedOptions, liveMode]
+    [normalizedOptions, isLiveSession]
   );
 
   // Headline GEX metrics are reconstructed from eligible per-contract values
