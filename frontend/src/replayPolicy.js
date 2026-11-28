@@ -31,6 +31,20 @@ export function resolveInitialReplayDate(selectedDate, availableDates, userSelec
   return availableDates[0] || null;
 }
 
+/**
+ * In Live mode, only a confirmed CLOSED status may move the view to the
+ * latest stored session. A weekend by itself is not enough: special sessions
+ * can make Saturday/Sunday an actual trading day.
+ */
+export function resolveClosedMarketFallbackDate(
+  selectedDate,
+  availableDates,
+  { liveMode, statusConfirmed, marketOpen, userSelectedDate = false } = {}
+) {
+  if (!liveMode || !statusConfirmed || marketOpen || userSelectedDate) return null;
+  return resolveInitialReplayDate(selectedDate, availableDates);
+}
+
 export function resolveLiveStatus({
   liveMode,
   marketOpen,
