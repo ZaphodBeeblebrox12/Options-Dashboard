@@ -1258,21 +1258,21 @@ async def get_strike_history(
 
 @app.get("/api/chart/crypto/candles")
 async def get_chart_crypto_candles(
-    exchange: str = Query(..., description="BINANCE or OKX"),
+    exchange: str = Query(..., description="BINANCE, OKX or KRAKEN"),
     interval: str = Query(default="5m"),
     date_str: str = Query(default=None, alias="date"),
 ):
-    """Public BTC/USDT spot OHLCV for a UTC calendar day.
+    """Public exchange-specific BTC spot OHLCV for a UTC calendar day.
 
     Historical candles are fetched from the selected exchange REST API.
     Live candles are subscribed to separately by the chart's browser feed.
-    Neither provider requires credentials for these public market-data calls.
+    Public market-data calls do not require exchange credentials.
     """
     from crypto_market_data import fetch_crypto_candles
 
     selected_exchange = exchange.strip().upper()
-    if selected_exchange not in ("BINANCE", "OKX"):
-        raise HTTPException(status_code=422, detail="exchange must be BINANCE or OKX")
+    if selected_exchange not in ("BINANCE", "OKX", "KRAKEN"):
+        raise HTTPException(status_code=422, detail="exchange must be BINANCE, OKX or KRAKEN")
     if not date_str:
         date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     try:
@@ -1293,7 +1293,7 @@ async def get_chart_crypto_candles(
         raise HTTPException(status_code=502, detail="Exchange market-data request failed")
     return {
         "exchange": selected_exchange,
-        "symbol": "BTC/USDT",
+        "symbol": "BTC/USD" if selected_exchange == "KRAKEN" else "BTC/USDT",
         "interval": interval,
         "date": date_str,
         "timezone": "UTC",
