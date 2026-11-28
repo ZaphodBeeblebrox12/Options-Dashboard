@@ -45,6 +45,20 @@ export function resolveClosedMarketFallbackDate(
   return resolveInitialReplayDate(selectedDate, availableDates);
 }
 
+/**
+ * If Live is waiting through a closed period, a confirmed OPEN transition
+ * resumes today's feed/date (e.g. the start of a short Muhurat session or
+ * the next regular trading day).
+ */
+export function shouldResumeLiveDate(previousMarketOpen, marketOpen, liveMode, userSelectedDate = false) {
+  return Boolean(
+    liveMode &&
+    previousMarketOpen === false &&
+    marketOpen === true &&
+    !userSelectedDate
+  );
+}
+
 export function resolveLiveStatus({
   liveMode,
   marketOpen,
