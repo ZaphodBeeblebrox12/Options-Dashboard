@@ -41,7 +41,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from database import init_db, get_db
 from models import CurrentState, TimestampList
-from snapshot_engine import SnapshotEngine, is_market_open
+from snapshot_engine import SnapshotEngine, is_market_open, market_open_for, _special_session_hours
 from streamer_integration import streamer_adapter, ANGEL_ONE_AVAILABLE, STREAMING_INDICES, TIER1_INDICES, TIER2_STOCKS
 from candle_builder import candle_builder
 from wall_scanner import wall_scanner
@@ -2155,24 +2155,45 @@ async def get_options_buildup(
     )
 
 @app.get("/api/market-status")
-async def get_market_status():
-    # v3.13: reason field — "NSE holiday today" on holidays, not just false
+async def get_market_status(index: str = Query(default="NIFTY", description="Instrument name")):
+    """Authoritative session status for the selected instrument.
+
+    Explicit NSE_SPECIAL_SESSIONS entries override the normal weekend/holiday
+    gates for equity sessions, allowing announced Muhurat or other special
+    trading windows without treating every weekend as open.
+    """
     now = datetime.now()
+    index_name = index.strip().upper()
+    instrument_kind = app_settings.get_instrument_kind(index_name).upper()
+    is_commodity = instrument_kind == "COMMODITY"
+    hours = ((9, 0), (23, 30)) if is_commodity else ((9, 15), (15, 30))
+    special_hours = None if is_commodity else _special_session_hours(now)
+    market_open = market_open_for(hours, now=now)
+
     reason = ""
-    if not is_market_open():
+    if special_hours is not None:
+        start = special_hours[0].strftime("%H:%M")
+        end = special_hours[1].strftime("%H:%M")
+        reason = "Special NSE trading session" if market_open else f"Outside special NSE session hours ({start}-{end} IST)"
+    elif not market_open:
         if now.weekday() > 4:
-            reason = "Weekend (markets closed Sat-Sun)"
+            reason = "Weekend (no configured special session)"
         else:
             from snapshot_engine import _is_trading_holiday
             if _is_trading_holiday():
                 reason = "NSE holiday today (per trading calendar)"
             else:
-                reason = "Outside trading hours (09:15-15:30 IST)"
+                reason = "Outside trading hours"
+
     return {
-        "market_open": is_market_open(),
+        "index_name": index_name,
+        "instrument_kind": instrument_kind,
+        "market_open": market_open,
         "reason": reason,
+        "session_hours": [f"{hours[0][0]:02d}:{hours[0][1]:02d}", f"{hours[1][0]:02d}:{hours[1][1]:02d}"],
+        "special_session": special_hours is not None,
         "live_available": streamer_adapter.mode == "real",
-        "timestamp": datetime.now().isoformat(),
+        "timestamp": now.isoformat(),
     }
 
 
