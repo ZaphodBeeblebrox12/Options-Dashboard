@@ -20,6 +20,8 @@ Holiday handling (v3.13 fix):
   (MCX observes the same national holiday calendar). Lookup cached once per
   calendar day; fail-open with a warning if the library is unavailable.
 """
+import json
+import os
 import queue
 import time
 import threading
@@ -131,12 +133,58 @@ def _is_trading_holiday() -> bool:
     return holiday
 
 
-def market_open_for(hours) -> bool:
-    """Per-instrument session check: hours = ((start_h, start_m), (end_h, end_m)).
-    Equity 09:15–15:30, MCX commodities ~09:00–23:30 — the caller decides via the
-    market_hours it supplies. This is the ONLY session gate the engine uses.
-    Holiday-aware: on NSE holidays no session runs (v3.13/v3.14)."""
-    now = datetime.now()
+_DEFAULT_HOURS = ((9, 15), (15, 30))  # NSE equity session
+
+
+def _special_session_hours(now=None):
+    """Return an explicitly configured NSE special-session window for this date.
+
+    Render can supply NSE_SPECIAL_SESSIONS as JSON, for example:
+    {"2026-11-29":{"open":"18:00","close":"19:00"}}
+    The override is intentionally explicit: a weekend or holiday is not
+    assumed open merely because it is a possible special-session date.
+    """
+    now = now or datetime.now()
+    raw = os.getenv("NSE_SPECIAL_SESSIONS", "").strip()
+    if not raw:
+        return None
+    try:
+        schedules = json.loads(raw)
+        session = schedules.get(now.date().isoformat()) if isinstance(schedules, dict) else None
+        if isinstance(session, dict):
+            open_text = session.get("open") or session.get("start")
+            close_text = session.get("close") or session.get("end")
+        elif isinstance(session, (list, tuple)) and len(session) == 2:
+            open_text, close_text = session
+        else:
+            return None
+        if not isinstance(open_text, str) or not isinstance(close_text, str):
+            return None
+        open_parts = [int(part) for part in open_text.split(":")]
+        close_parts = [int(part) for part in close_text.split(":")]
+        if len(open_parts) not in (2, 3) or len(close_parts) not in (2, 3):
+            return None
+        open_time = dt_time(*open_parts)
+        close_time = dt_time(*close_parts)
+        if open_time >= close_time:
+            return None
+        return open_time, close_time
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return None
+
+
+def market_open_for(hours, now=None) -> bool:
+    """Per-instrument session check with explicit NSE special-session overrides.
+
+    A configured NSE special session overrides the normal weekday and holiday
+    gates for NSE equity instruments. Otherwise, normal per-instrument hours,
+    weekdays, and the NSE holiday calendar apply.
+    """
+    now = now or datetime.now()
+    special = _special_session_hours(now) if hours == _DEFAULT_HOURS else None
+    if special is not None:
+        return special[0] <= now.time() <= special[1]
+
     if now.weekday() > 4:
         return False
     (h1, m1), (h2, m2) = hours
@@ -157,8 +205,6 @@ def is_market_open() -> bool:
     """
     return market_open_for(((9, 15), (15, 30)))
 
-
-_DEFAULT_HOURS = ((9, 15), (15, 30))  # fallback only when a caller supplies no session
 
 
 def _fmt_hours(hours) -> str:
