@@ -15,6 +15,12 @@ import requests
 BINANCE_REST = "https://data-api.binance.vision/api/v3/klines"
 OKX_CANDLES = "https://openapi.okx.com/api/v5/market/candles"
 OKX_HISTORY_CANDLES = "https://openapi.okx.com/api/v5/market/history-candles"
+KRAKEN_OHLC = "https://api.kraken.com/0/public/OHLC"
+
+KRAKEN_INTERVALS = {
+    "1m": 1, "5m": 5, "15m": 15, "30m": 30,
+    "1h": 60, "4h": 240, "1d": 1440,
+}
 
 BINANCE_INTERVALS = {"1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "1d"}
 OKX_INTERVALS = {"1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "1d"}
@@ -127,12 +133,59 @@ def _fetch_okx(interval: str, start_ms: int, end_ms: int,
     return [output[key] for key in sorted(output)]
 
 
+def _fetch_kraken(interval: str, start_ms: int, end_ms: int,
+                  session: Any = requests) -> list[dict]:
+    """Fetch public XBT/USD OHLC from Kraken.
+
+    Kraken's public OHLC endpoint returns at most the latest 720 candles for
+    the requested interval. It is suitable for recent chart history; deeper
+    history should be imported from Kraken's downloadable OHLCVT archive.
+    """
+    if interval not in KRAKEN_INTERVALS:
+        supported = ", ".join(KRAKEN_INTERVALS)
+        raise ValueError(f"Unsupported Kraken interval: {interval}. Supported: {supported}")
+
+    response = session.get(
+        KRAKEN_OHLC,
+        params={
+            "pair": "XBTUSD",
+            "interval": KRAKEN_INTERVALS[interval],
+            "since": start_ms // 1000,
+        },
+        timeout=15,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    errors = payload.get("error") or []
+    if errors:
+        raise RuntimeError("Kraken error: " + "; ".join(str(item) for item in errors))
+
+    result = payload.get("result") or {}
+    pair_keys = [key for key in result if key != "last"]
+    if not pair_keys:
+        return []
+
+    rows = result[pair_keys[0]]
+    output: dict[int, dict] = {}
+    for row in rows:
+        if len(row) < 8:
+            continue
+        timestamp_ms = int(float(row[0]) * 1000)
+        if start_ms <= timestamp_ms < end_ms:
+            output[timestamp_ms] = _bar(
+                timestamp_ms, row[1], row[2], row[3], row[4], row[6]
+            )
+    return [output[key] for key in sorted(output)]
+
+
 def fetch_crypto_candles(exchange: str, interval: str, date_str: str) -> list[dict]:
-    """Load BTC/USDT spot OHLCV for one UTC day from Binance or OKX."""
+    """Load venue-specific BTC spot OHLCV for one UTC day."""
     selected = exchange.strip().upper()
     start_ms, end_ms = _utc_day_bounds(date_str)
     if selected == "BINANCE":
         return _fetch_binance(interval, start_ms, end_ms)
     if selected == "OKX":
         return _fetch_okx(interval, start_ms, end_ms)
-    raise ValueError("exchange must be BINANCE or OKX")
+    if selected == "KRAKEN":
+        return _fetch_kraken(interval, start_ms, end_ms)
+    raise ValueError("exchange must be BINANCE, OKX or KRAKEN")
