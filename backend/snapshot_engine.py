@@ -27,6 +27,7 @@ import time
 import threading
 import sqlite3
 from datetime import datetime, time as dt_time
+from zoneinfo import ZoneInfo
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
 from database import get_db_connection, get_daily_baseline, set_daily_baseline, get_yesterday_last_oi
 from calculations import calculate_analytics
@@ -80,7 +81,7 @@ _holiday_cache = {"date": None, "holiday": None}
 def _is_trading_holiday() -> bool:
     """True if today is NOT an NSE trading session (any-source vote, cached
     once per calendar day, fail-open)."""
-    today = datetime.now().date()
+    today = market_time_ist().date()
     if _holiday_cache["date"] == today and _holiday_cache["holiday"] is not None:
         return _holiday_cache["holiday"]
 
@@ -134,6 +135,12 @@ def _is_trading_holiday() -> bool:
 
 
 _DEFAULT_HOURS = ((9, 15), (15, 30))  # NSE equity session
+_IST = ZoneInfo("Asia/Kolkata")
+
+
+def market_time_ist():
+    """Current exchange-local time as a naive datetime for legacy comparisons."""
+    return datetime.now(_IST).replace(tzinfo=None)
 
 
 def _special_session_hours(now=None):
@@ -144,7 +151,7 @@ def _special_session_hours(now=None):
     The override is intentionally explicit: a weekend or holiday is not
     assumed open merely because it is a possible special-session date.
     """
-    now = now or datetime.now()
+    now = now or market_time_ist()
     raw = os.getenv("NSE_SPECIAL_SESSIONS", "").strip()
     if not raw:
         return None
@@ -180,7 +187,7 @@ def market_open_for(hours, now=None) -> bool:
     gates for NSE equity instruments. Otherwise, normal per-instrument hours,
     weekdays, and the NSE holiday calendar apply.
     """
-    now = now or datetime.now()
+    now = now or market_time_ist()
     normalized_hours = tuple(tuple(part) for part in hours)
     special = _special_session_hours(now) if normalized_hours == _DEFAULT_HOURS else None
     if special is not None:
