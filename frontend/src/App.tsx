@@ -22,7 +22,7 @@ import { useSnapshots, useSnapshot, useGexHistory, useStrikeHistory, useAvailabl
 import { useAlertSettings, useAlertNotifications, AlertFiring } from './hooks/useAlerts';
 import { AlertTriangle, Info, WifiOff, Bell, Settings, X, ChevronDown } from 'lucide-react';
 import { hoursForType, isSessionOpen, getMarketDateIST, InstrumentKind, SessionHours } from './session';
-import { canReturnToLive, resolveLiveStatus, resolveInitialReplayDate, resolveClosedMarketFallbackDate } from './replayPolicy.js';
+import { canReturnToLive, resolveLiveStatus, resolveInitialReplayDate, resolveClosedMarketFallbackDate, shouldResumeLiveDate } from './replayPolicy.js';
 import { computeOiWalls } from './oiWalls.js';
 import { hasEligibleVolumeContract, hasStoredEligibleVolumeContract } from './zeroVolumePolicy.js';
 import { useIsMobile } from "./components/mobile/useIsMobile";
@@ -147,6 +147,7 @@ function App() {
   const playTimerRef = useRef<ReturnType<typeof setInterval>>();
   const hasRestoredRef = useRef(false);
   const enteringLiveRef = useRef(false);
+  const previousMarketStatusRef = useRef<{ indexName: string; marketOpen: boolean } | null>(null);
   const scrollRestoredRef = useRef(false);
   const hasUserSelectedDateRef = useRef(false);
   const tabWasHiddenRef = useRef(isTabInBackground());
@@ -266,6 +267,34 @@ function App() {
     hasRestoredRef.current = false;
     scrollRestoredRef.current = false;
   }, [liveMode, marketStatus, selectedDate, availableDates]);
+
+  // If Live was selected while the market was closed, move back to today's
+  // date when the backend later confirms a new OPEN session. This handles
+  // both short special sessions and the next regular trading day.
+  useEffect(() => {
+    if (!marketStatus) return;
+    const previous = previousMarketStatusRef.current;
+    previousMarketStatusRef.current = {
+      indexName: selectedIndex,
+      marketOpen: marketStatus.market_open,
+    };
+    if (
+      previous?.indexName !== selectedIndex ||
+      !shouldResumeLiveDate(
+        previous.marketOpen,
+        marketStatus.market_open,
+        liveMode,
+        hasUserSelectedDateRef.current,
+      )
+    ) return;
+
+    setSelectedDate(getMarketDateIST());
+    setCurrentIndex(-1);
+    setIsPlaying(false);
+    enteringLiveRef.current = true;
+    hasRestoredRef.current = false;
+    scrollRestoredRef.current = false;
+  }, [liveMode, marketStatus?.market_open, selectedIndex]);
 
   const [liveDataMap, setLiveDataMap] = useState<Record<string, any>>({});
   const [alertScope, setAlertScope] = useState<'viewed' | 'all'>('viewed');
