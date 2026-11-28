@@ -78,7 +78,7 @@ def test_exchange_and_interval_inputs_are_validated():
     try:
         crypto.fetch_crypto_candles("SOMEWHERE", "5m", "2020-11-26")
     except ValueError as exc:
-        assert "BINANCE or OKX" in str(exc)
+        assert "BINANCE, OKX or KRAKEN" in str(exc)
     else:
         raise AssertionError("unsupported exchange should be rejected")
 
