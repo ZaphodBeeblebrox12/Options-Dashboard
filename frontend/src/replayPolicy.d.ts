@@ -29,3 +29,21 @@ export function resolveInitialReplayDate(
   availableDates: readonly string[],
   userSelectedDate?: boolean
 ): string | null;
+
+export function resolveClosedMarketFallbackDate(
+  selectedDate: string,
+  availableDates: readonly string[],
+  options: {
+    liveMode: boolean;
+    statusConfirmed: boolean;
+    marketOpen: boolean;
+    userSelectedDate?: boolean;
+  }
+): string | null;
+
+export function shouldResumeLiveDate(
+  previousMarketOpen: boolean | null,
+  marketOpen: boolean,
+  liveMode: boolean,
+  userSelectedDate?: boolean
+): boolean;

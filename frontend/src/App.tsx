@@ -18,11 +18,11 @@ import type { OptionChainColumnVisibility } from './components/optionChainColumn
 import { AlertHistoryPanel } from './components/AlertHistory';
 import { AlertToastContainer } from './components/AlertToast';
 import { useWebSocket } from './hooks/useWebSocket';
-import { useSnapshots, useSnapshot, useGexHistory, useStrikeHistory, useAvailableDates, useLastKnownSnapshot } from './hooks/useApi';
+import { useSnapshots, useSnapshot, useGexHistory, useStrikeHistory, useAvailableDates, useLastKnownSnapshot, useMarketStatus } from './hooks/useApi';
 import { useAlertSettings, useAlertNotifications, AlertFiring } from './hooks/useAlerts';
 import { AlertTriangle, Info, WifiOff, Bell, Settings, X, ChevronDown } from 'lucide-react';
-import { hoursForType, isSessionOpen, fmtSessionRange, getMarketDateIST, InstrumentKind, SessionHours } from './session';
-import { canReturnToLive, resolveLiveStatus, resolveInitialReplayDate } from './replayPolicy.js';
+import { hoursForType, isSessionOpen, getMarketDateIST, InstrumentKind, SessionHours } from './session';
+import { canReturnToLive, resolveLiveStatus, resolveInitialReplayDate, resolveClosedMarketFallbackDate, shouldResumeLiveDate } from './replayPolicy.js';
 import { computeOiWalls } from './oiWalls.js';
 import { hasEligibleVolumeContract, hasStoredEligibleVolumeContract } from './zeroVolumePolicy.js';
 import { useIsMobile } from "./components/mobile/useIsMobile";
@@ -147,6 +147,7 @@ function App() {
   const playTimerRef = useRef<ReturnType<typeof setInterval>>();
   const hasRestoredRef = useRef(false);
   const enteringLiveRef = useRef(false);
+  const previousMarketStatusRef = useRef<{ indexName: string; marketOpen: boolean } | null>(null);
   const scrollRestoredRef = useRef(false);
   const hasUserSelectedDateRef = useRef(false);
   const tabWasHiddenRef = useRef(isTabInBackground());
@@ -234,26 +235,66 @@ function App() {
 
   const isMobile = useIsMobile();
 
-  const timestamps = useSnapshots(selectedDate, selectedIndex, liveMode);
-  const currentTimestamp = (currentIndex >= 0 && currentIndex < timestamps.length) ? timestamps[currentIndex] : null;
-  const { snapshot, isLoading: snapshotLoading } = useSnapshot(currentTimestamp, selectedIndex, liveMode);
-  const gexHistory = useGexHistory(selectedDate, selectedIndex, liveMode);
-  const strikeHistory = useStrikeHistory(selectedStrike, selectedDate, selectedIndex, liveMode);
-  const availableDates = useAvailableDates(selectedIndex, liveMode);
+  const marketStatus = useMarketStatus(selectedIndex);
+  // Only a backend-confirmed OPEN session is eligible for live-feed behavior.
+  // A weekend can still be OPEN during an officially announced special session.
+  const isLiveSession = liveMode && marketStatus?.market_open === true;
+  const isClosedLiveView = liveMode && marketStatus?.market_open === false;
 
-  // If Replay is restored before today's session has produced snapshots,
-  // automatically open the newest date with data. Explicit user date choices
-  // are respected and are never silently replaced.
+  const timestamps = useSnapshots(selectedDate, selectedIndex, isLiveSession);
+  const currentTimestamp = (currentIndex >= 0 && currentIndex < timestamps.length) ? timestamps[currentIndex] : null;
+  const { snapshot, isLoading: snapshotLoading } = useSnapshot(currentTimestamp, selectedIndex, isLiveSession);
+  const gexHistory = useGexHistory(selectedDate, selectedIndex, isLiveSession);
+  const strikeHistory = useStrikeHistory(selectedStrike, selectedDate, selectedIndex, isLiveSession);
+  const availableDates = useAvailableDates(selectedIndex, isLiveSession);
+
+  // Replay restores its latest available date as before. Live mode does the
+  // same only after the backend has explicitly confirmed the market is CLOSED.
+  // This avoids treating Saturday/Sunday as closed during a special session.
   useEffect(() => {
-    if (liveMode || hasUserSelectedDateRef.current) return;
-    const fallbackDate = resolveInitialReplayDate(selectedDate, availableDates);
+    const fallbackDate = liveMode
+      ? resolveClosedMarketFallbackDate(selectedDate, availableDates, {
+          liveMode,
+          statusConfirmed: marketStatus !== null,
+          marketOpen: marketStatus?.market_open === true,
+          userSelectedDate: hasUserSelectedDateRef.current,
+        })
+      : resolveInitialReplayDate(selectedDate, availableDates, hasUserSelectedDateRef.current);
     if (!fallbackDate) return;
     setSelectedDate(fallbackDate);
     setCurrentIndex(-1);
     setIsPlaying(false);
     hasRestoredRef.current = false;
     scrollRestoredRef.current = false;
-  }, [liveMode, selectedDate, availableDates]);
+  }, [liveMode, marketStatus, selectedDate, availableDates]);
+
+  // If Live was selected while the market was closed, move back to today's
+  // date when the backend later confirms a new OPEN session. This handles
+  // both short special sessions and the next regular trading day.
+  useEffect(() => {
+    if (!marketStatus) return;
+    const previous = previousMarketStatusRef.current;
+    previousMarketStatusRef.current = {
+      indexName: selectedIndex,
+      marketOpen: marketStatus.market_open,
+    };
+    if (
+      previous?.indexName !== selectedIndex ||
+      !shouldResumeLiveDate(
+        previous.marketOpen,
+        marketStatus.market_open,
+        liveMode,
+        hasUserSelectedDateRef.current,
+      )
+    ) return;
+
+    setSelectedDate(getMarketDateIST());
+    setCurrentIndex(-1);
+    setIsPlaying(false);
+    enteringLiveRef.current = true;
+    hasRestoredRef.current = false;
+    scrollRestoredRef.current = false;
+  }, [liveMode, marketStatus?.market_open, selectedIndex]);
 
   const [liveDataMap, setLiveDataMap] = useState<Record<string, any>>({});
   const [alertScope, setAlertScope] = useState<'viewed' | 'all'>('viewed');
@@ -261,8 +302,8 @@ function App() {
   const { toasts, addToast, removeToast, playAlertSound } = useAlertNotifications();
 
   const sessionHours: SessionHours = hoursForType(indexKinds[selectedIndex]);
-  const marketOpen = marketOpenMap[selectedIndex] ?? isSessionOpen(sessionHours);
-  const lastKnownSnapshot = useLastKnownSnapshot(selectedIndex, !marketOpen);
+  const marketOpen = marketStatus?.market_open ?? marketOpenMap[selectedIndex] ?? isSessionOpen(sessionHours);
+  const lastKnownSnapshot = useLastKnownSnapshot(selectedIndex, isClosedLiveView);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 10_000);
@@ -488,12 +529,13 @@ function App() {
 
   const liveData = liveDataMap[selectedIndex];
   const hasLiveData = liveData && Array.isArray(liveData.options) && liveData.options.length > 0 && liveData.spot != null;
-  // Do not fall back to a historical DB snapshot while the UI is in LIVE mode.
-  // Blank values are safer than presenting yesterday's data as today's market.
-  // Outside market hours, use /api/current's persisted fallback when the
-  // WebSocket has no usable chain. Feed status remains CLOSED, never LIVE.
+  // While the exchange is confirmed CLOSED, use the dated snapshot sequence
+  // selected above (chain, slider, GEX and strike history stay in sync). The
+  // /api/current last-known payload is an emergency fallback only.
+  // An unconfirmed status never falls back to stale data.
   const displayData = liveMode
-    ? (hasLiveData ? liveData : (!marketOpen ? lastKnownSnapshot : null))
+    ? (isClosedLiveView ? (snapshot ?? lastKnownSnapshot) :
+       (isLiveSession && hasLiveData ? liveData : null))
     : snapshot;
   const wsError = wsErrorMap[selectedIndex] || null;
 
@@ -537,14 +579,14 @@ function App() {
     hasUnknownMarketSources,
     hasError: !!wsError,
   });
-  const isLiveDataStale = liveMode && marketOpen && liveStatusLabel === 'STALE';
+  const isLiveDataStale = isLiveSession && liveStatusLabel === 'STALE';
   const isTrulyLive = liveStatusLabel === 'LIVE';
   // Wall watches are anchored against a fresh backend snapshot. Do not make
   // missing age telemetry alone disable the control: UNVERIFIED means the
   // freshness proof is incomplete, not that the live option chain is unusable.
   // Explicitly stale, disconnected, closed-session, or errored feeds remain
   // ineligible; the arm endpoint performs the final server-side validation.
-  const canArmWallWatch = liveMode && marketOpen && connected &&
+  const canArmWallWatch = isLiveSession && connected &&
     !!hasLiveData && !hasStaleMarketSources && !wsError;
 
   const spot = displayData?.spot ?? null;
@@ -571,12 +613,12 @@ function App() {
   // Live data requires verified feed provenance. Legacy replay snapshots
   // predate that flag, so replay uses the stored numeric volume with the same
   // >=2 cutoff. This restores saved GEX without relaxing live validation.
-  const isSnapshotVolumeEligible = liveMode
+  const isSnapshotVolumeEligible = isLiveSession
     ? hasEligibleVolumeContract
     : hasStoredEligibleVolumeContract;
   const eligibleOptions = React.useMemo(
     () => (normalizedOptions as any[]).filter(isSnapshotVolumeEligible),
-    [normalizedOptions, liveMode]
+    [normalizedOptions, isLiveSession]
   );
 
   // Headline GEX metrics are reconstructed from eligible per-contract values
@@ -604,8 +646,8 @@ function App() {
   // Spot is deliberately not an input: price crossing a wall must never make
   // the GEX overlay jump to another strike.
   const { ceWall, peWall } = React.useMemo(
-    () => computeOiWalls(eligibleOptions, liveMode ? 'live' : 'replay'),
-    [eligibleOptions, liveMode]
+    () => computeOiWalls(eligibleOptions, isLiveSession ? 'live' : 'replay'),
+    [eligibleOptions, isLiveSession]
   );
 
   // Live GEX bars use eligible contracts only; replay applies this same filter
@@ -799,7 +841,11 @@ function App() {
       {!marketOpen && (
         <div className="bg-slate-800/50 border-b border-slate-700/50 px-4 py-1.5 flex items-center justify-center gap-2">
           <Info className="w-3.5 h-3.5 text-slate-400" />
-          <span className="text-xs font-mono text-slate-400">Market Closed ({fmtSessionRange(sessionHours)}, Mon–Fri) — Showing last known data.</span>
+          <span className="text-xs font-mono text-slate-400">
+            {marketStatus?.market_open === false
+              ? `${marketStatus.reason || 'Market closed'} — showing the latest available snapshots.`
+              : 'Checking official exchange session status…'}
+          </span>
         </div>
       )}
       {wsError && liveMode && marketOpen && (
@@ -955,7 +1001,7 @@ function App() {
           />
           <AnalyticsHeader indexName={selectedIndex} isFetching={snapshotLoading} spot={spot} futuresSpread={futuresSpread} spreadLabel={spreadLabel} maxGexStrike={maxGexStrike} maxPain={maxPain} gammaFlip={gammaFlip} timestamp={timestamp} isLive={isTrulyLive} isStale={isLiveDataStale}>
             {(!liveMode || isTrulyLive) && (
-              <BuildupCard indexName={selectedIndex} date={selectedDate} live={liveMode} timestamp={currentTimestamp || undefined} embedded />
+              <BuildupCard indexName={selectedIndex} date={selectedDate} live={isLiveSession} timestamp={currentTimestamp || undefined} embedded />
             )}
           </AnalyticsHeader>
           <ReplayControls timestamps={timestamps} currentIndex={currentIndex} isFetching={snapshotLoading} isPlaying={isPlaying} onPlay={handlePlay} onPause={handlePause} onSeek={handleSeek} onRefresh={handleRefresh} selectedDate={selectedDate} onDateChange={handleDateChange} selectedIndex={selectedIndex} onIndexChange={handleIndexChange} availableDates={availableDates} sessionHours={sessionHours} />
@@ -965,30 +1011,32 @@ function App() {
           columnVisibility={columnVisibility} highlightHighestVolume={highlightHighestVolume}
           hideZeroVolumeStrikes={hideZeroVolumeStrikes}
           selectedStrike={selectedStrike} onSelectStrike={handleSelectStrike}
-          buildupDate={selectedDate} buildupTimestamp={!liveMode ? (currentTimestamp || undefined) : undefined}
-          indexName={selectedIndex} timestamp={timestamp} historyDate={selectedDate} liveMode={liveMode} canArm={canArmWallWatch}
-          isLoading={!liveMode && snapshotLoading}
-          emptyTitle={!liveMode
-            ? (timestamps.length === 0 ? 'No snapshots for selected date' : 'Historical snapshot unavailable')
-            : (!marketOpen ? 'No last-known option data available' : 'Waiting for live option data')}
-          emptyDescription={!liveMode
-            ? (timestamps.length === 0
-              ? `No saved snapshots were recorded for ${selectedDate}. Choose a highlighted date or return to LIVE.`
-              : 'The selected historical snapshot could not be loaded. Try another timestamp or refresh.')
-            : (!marketOpen
-              ? 'The market is closed and no persisted option-chain snapshot could be retrieved for this instrument.'
-              : 'The dashboard is connected, but Angel One has not supplied a usable option chain yet.')}
-          emptyFootnote={!liveMode
-            ? 'Replay displays only snapshots persisted by the backend; missing market data is never fabricated.'
-            : (!marketOpen
-              ? 'Check snapshot history or select a date with available data.'
-              : 'Check backend logs and the Angel One connection before changing credentials.')}
+          buildupDate={selectedDate} buildupTimestamp={!isLiveSession ? (currentTimestamp || undefined) : undefined}
+          indexName={selectedIndex} timestamp={timestamp} historyDate={selectedDate} liveMode={isLiveSession} canArm={canArmWallWatch}
+          isLoading={!isLiveSession && snapshotLoading}
+          emptyTitle={isLiveSession
+            ? 'Waiting for live option data'
+            : isClosedLiveView
+              ? (timestamps.length === 0 ? 'No stored snapshots available' : 'Market closed')
+              : !liveMode
+                ? (timestamps.length === 0 ? 'No snapshots for selected date' : 'Historical snapshot unavailable')
+                : 'Checking market status'}
+          emptyDescription={isClosedLiveView
+            ? 'The exchange has confirmed that the market is closed. The dashboard is showing the newest persisted trading session.'
+            : !liveMode
+              ? (timestamps.length === 0
+                ? `No saved snapshots were recorded for ${selectedDate}. Choose a highlighted date or return to LIVE.`
+                : 'The selected historical snapshot could not be loaded. Try another timestamp or refresh.')
+              : 'The dashboard is checking the exchange session before selecting live or historical data.'}
+          emptyFootnote={!isLiveSession
+            ? 'Closed-market and replay views use persisted snapshots; missing market data is never fabricated.'
+            : 'Check backend logs and the Angel One connection before changing credentials.'}
         />
         <WallMovementHistory
           date={selectedDate}
           indexName={selectedIndex}
-          liveMode={liveMode}
-          asOfTimestamp={!liveMode ? currentTimestamp : null}
+          liveMode={isLiveSession}
+          asOfTimestamp={!isLiveSession ? currentTimestamp : null}
         />
         {instrumentTier === 1 && (
           <GexChart data={displayedGexByStrike} atmStrike={atmStrike} maxPain={maxPain} gammaFlip={gammaFlip}

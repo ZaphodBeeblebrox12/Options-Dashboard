@@ -31,6 +31,34 @@ export function resolveInitialReplayDate(selectedDate, availableDates, userSelec
   return availableDates[0] || null;
 }
 
+/**
+ * In Live mode, only a confirmed CLOSED status may move the view to the
+ * latest stored session. A weekend by itself is not enough: special sessions
+ * can make Saturday/Sunday an actual trading day.
+ */
+export function resolveClosedMarketFallbackDate(
+  selectedDate,
+  availableDates,
+  { liveMode, statusConfirmed, marketOpen, userSelectedDate = false } = {}
+) {
+  if (!liveMode || !statusConfirmed || marketOpen || userSelectedDate) return null;
+  return resolveInitialReplayDate(selectedDate, availableDates);
+}
+
+/**
+ * If Live is waiting through a closed period, a confirmed OPEN transition
+ * resumes today's feed/date (e.g. the start of a short Muhurat session or
+ * the next regular trading day).
+ */
+export function shouldResumeLiveDate(previousMarketOpen, marketOpen, liveMode, userSelectedDate = false) {
+  return Boolean(
+    liveMode &&
+    previousMarketOpen === false &&
+    marketOpen === true &&
+    !userSelectedDate
+  );
+}
+
 export function resolveLiveStatus({
   liveMode,
   marketOpen,
