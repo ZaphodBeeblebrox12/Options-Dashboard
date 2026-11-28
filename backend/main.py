@@ -1262,11 +1262,11 @@ async def get_chart_crypto_candles(
     interval: str = Query(default="5m"),
     date_str: str = Query(default=None, alias="date"),
 ):
-    """Public BTC/USDT spot OHLCV for a UTC calendar day.
+    """Public exchange-specific BTC spot OHLCV for a UTC calendar day.
 
     Historical candles are fetched from the selected exchange REST API.
     Live candles are subscribed to separately by the chart's browser feed.
-    Neither provider requires credentials for these public market-data calls.
+    Public market-data calls do not require exchange credentials.
     """
     from crypto_market_data import fetch_crypto_candles
 
@@ -1293,7 +1293,7 @@ async def get_chart_crypto_candles(
         raise HTTPException(status_code=502, detail="Exchange market-data request failed")
     return {
         "exchange": selected_exchange,
-        "symbol": "BTC/USDT",
+        "symbol": "BTC/USD" if selected_exchange == "KRAKEN" else "BTC/USDT",
         "interval": interval,
         "date": date_str,
         "timezone": "UTC",
