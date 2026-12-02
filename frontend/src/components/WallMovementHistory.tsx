@@ -12,6 +12,7 @@ import {
 type WallSide = 'CE' | 'PE';
 type WallPoint = {
   timestamp: string;
+  spot: number | null;
   ce_wall: number | null;
   ce_oi: number | null;
   pe_wall: number | null;
@@ -70,6 +71,28 @@ function fmtOi(value: number | null | undefined): string {
   return new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 }
 
+function distanceToWall(
+  spot: number | null | undefined,
+  wall: number | null | undefined,
+  side: WallSide,
+): number | null {
+  if (spot == null || wall == null || !Number.isFinite(spot) || !Number.isFinite(wall)) return null;
+  return side === 'CE' ? wall - spot : spot - wall;
+}
+
+function fmtDistance(value: number | null): string {
+  if (value == null) return '—';
+  const rounded = Math.round(value);
+  return `${rounded > 0 ? '+' : ''}${rounded.toLocaleString('en-IN')} pts`;
+}
+
+function distanceDescription(value: number | null, side: WallSide): string {
+  if (value == null) return 'Distance unavailable';
+  if (Math.abs(value) < 0.5) return 'Price at wall';
+  if (side === 'CE') return value > 0 ? 'Price below CE wall' : 'Price above CE wall';
+  return value > 0 ? 'Price above PE wall' : 'Price below PE wall';
+}
+
 function eventKey(event: WallEvent): string {
   return `${event.side}|${canonicalTimestamp(event.timestamp)}|${event.from_strike}|${event.to_strike}`;
 }
@@ -89,6 +112,7 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
   const [range, setRange] = useState<RangeKey>('1D');
   const [selectedEventKey, setSelectedEventKey] = useState<string | null>(null);
   const [hoveredEventKey, setHoveredEventKey] = useState<string | null>(null);
+  const [hoveredTimestamp, setHoveredTimestamp] = useState<string | null>(null);
   const [hoverPosition, setHoverPosition] = useState<{ x: number; y: number } | null>(null);
   const [pinnedEventKey, setPinnedEventKey] = useState<string | null>(null);
   const [pinnedPosition, setPinnedPosition] = useState<{ x: number; y: number } | null>(null);
@@ -101,6 +125,7 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
   useEffect(() => {
     setSelectedEventKey(null);
     setHoveredEventKey(null);
+    setHoveredTimestamp(null);
     setHoverPosition(null);
   }, [asOfTimestamp]);
 
@@ -233,17 +258,25 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
     const plotWidth = width - left - right;
     const plotHeight = height - top - bottom;
 
-    const allStrikes = points.flatMap((point) =>
-      [point.ce_wall, point.pe_wall].filter((value): value is number => value != null),
+    const allWalls = points.flatMap((point) =>
+      [point.ce_wall, point.pe_wall].filter((value): value is number => value != null && Number.isFinite(value)),
     );
-    if (allStrikes.length === 0) return null;
-    const uniqueStrikes = [...new Set(allStrikes)].sort((a, b) => a - b);
+    if (allWalls.length === 0) return null;
+
+    // Spot and both walls use the same index-point scale. Derive tick spacing
+    // from actual wall strikes so a small spot-price increment cannot distort
+    // the padding around the strike range.
+    const allValues = points.flatMap((point) =>
+      [point.ce_wall, point.pe_wall, point.spot]
+        .filter((value): value is number => value != null && Number.isFinite(value)),
+    );
+    const uniqueStrikes = [...new Set(allWalls)].sort((a, b) => a - b);
     const increments = uniqueStrikes.slice(1)
       .map((value, index) => value - uniqueStrikes[index])
       .filter((value) => value > 0);
     const step = increments.length ? Math.min(...increments) : 50;
-    const minRaw = Math.min(...allStrikes);
-    const maxRaw = Math.max(...allStrikes);
+    const minRaw = Math.min(...allValues);
+    const maxRaw = Math.max(...allValues);
     const minStrike = Math.floor(minRaw / step) * step - step;
     const maxStrike = Math.ceil(maxRaw / step) * step + step;
     const yRange = Math.max(step * 2, maxStrike - minStrike);
@@ -275,6 +308,18 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
       return path;
     };
 
+    const makeSpotPath = (sourcePoints = points) => {
+      let path = '';
+      sourcePoints.forEach((point) => {
+        const value = point.spot;
+        if (value == null || !Number.isFinite(value)) return;
+        const x = xFor(point.timestamp);
+        const y = yFor(value);
+        path += path ? ` L ${x} ${y}` : `M ${x} ${y}`;
+      });
+      return path;
+    };
+
     // Draw the complete session softly, then redraw the portion up to the
     // replay cursor at full strength. This keeps the current replay context
     // clear without hiding later wall movement.
@@ -302,8 +347,10 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
       xFor, yFor, yTicks, xTicks,
       cePath: makeStepPath('ce_wall'),
       pePath: makeStepPath('pe_wall'),
+      spotPath: makeSpotPath(),
       cePastPath: cutoff ? makeStepPath('ce_wall', replayPastPoints) : null,
       pePastPath: cutoff ? makeStepPath('pe_wall', replayPastPoints) : null,
+      spotPastPath: cutoff ? makeSpotPath(replayPastPoints) : null,
       replayX: cutoff && timestampMs(cutoff) >= startMs && timestampMs(cutoff) <= endMs
         ? xFor(cutoff)
         : null,
@@ -318,6 +365,20 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
     : null;
   const inspectorEvent = pinnedEvent ?? hoveredEvent;
   const inspectorPosition = pinnedEvent ? pinnedPosition : hoverPosition;
+  const hoveredPoint = hoveredTimestamp
+    ? points.find((point) => canonicalTimestamp(point.timestamp) === canonicalTimestamp(hoveredTimestamp)) ?? null
+    : null;
+  const inspectorPoint = inspectorEvent
+    ? points.find((point) => canonicalTimestamp(point.timestamp) === canonicalTimestamp(inspectorEvent.timestamp)) ?? null
+    : hoveredPoint;
+  const inspectorCeDistance = inspectorPoint
+    ? distanceToWall(inspectorPoint.spot, inspectorPoint.ce_wall, 'CE')
+    : null;
+  const inspectorPeDistance = inspectorPoint
+    ? distanceToWall(inspectorPoint.spot, inspectorPoint.pe_wall, 'PE')
+    : null;
+  const inspectorIsFuture = !!cutoff && !!inspectorPoint &&
+    canonicalTimestamp(inspectorPoint.timestamp) > cutoff;
   const activeEvent = pinnedEvent ?? hoveredEvent ?? selectedEvent;
   const activeEventKey = activeEvent ? eventKey(activeEvent) : null;
 
@@ -347,7 +408,7 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
 
   const handleChartPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
     // A pinned inspection is deliberately independent from pointer movement.
-    if (pinnedEventKey || !chart || events.length === 0) return;
+    if (pinnedEventKey || !chart || points.length === 0) return;
     const svg = event.currentTarget;
     const screenMatrix = svg.getScreenCTM();
     if (!screenMatrix) return;
@@ -363,14 +424,23 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
     const pointerY = chartPoint.y;
     if (pointerY < chart.top || pointerY > chart.height - chart.bottom) {
       setHoveredEventKey(null);
+      setHoveredTimestamp(null);
       setHoverPosition(null);
       return;
     }
 
-    // A marker is a full-height timestamp line. Prefer the closest timestamp,
-    // then use vertical distance from its strike-change dot to distinguish CE
-    // and PE events that can share the same snapshot timestamp.
-    const nearest = events
+    // Snap the inspector to the nearest persisted snapshot so spot, CE wall,
+    // and PE wall always describe the same moment in the session.
+    const nearestPoint = points.reduce((closest, candidate) =>
+      Math.abs(pointerX - chart.xFor(candidate.timestamp)) <
+      Math.abs(pointerX - chart.xFor(closest.timestamp)) ? candidate : closest,
+    points[0]);
+    setHoveredTimestamp(nearestPoint.timestamp);
+
+    // Keep the existing wall-event focus behavior when the pointer is close
+    // to a transition marker. Otherwise the general price/wall inspector is
+    // still available for any point along the timeline.
+    const nearestEvent = events
       .map((candidate) => {
         const dx = Math.abs(pointerX - chart.xFor(candidate.timestamp));
         const dy = Math.abs(pointerY - chart.yFor(candidate.to_strike));
@@ -378,14 +448,8 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
       })
       .filter((item) => item.dx <= 14)
       .sort((a, b) => a.score - b.score)[0];
+    setHoveredEventKey(nearestEvent ? eventKey(nearestEvent.candidate) : null);
 
-    if (!nearest) {
-      setHoveredEventKey(null);
-      setHoverPosition(null);
-      return;
-    }
-
-    setHoveredEventKey(eventKey(nearest.candidate));
     const wrapperRect = chartWrapRef.current?.getBoundingClientRect();
     if (wrapperRect) {
       setHoverPosition({
@@ -397,6 +461,7 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
 
   const clearChartHover = () => {
     setHoveredEventKey(null);
+    setHoveredTimestamp(null);
     setHoverPosition(null);
   };
 
@@ -441,6 +506,12 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
 
   const isLoading = payloadState.key !== requestKey || payloadState.loading;
   const error = payloadState.key === requestKey ? payloadState.error : null;
+  const currentCeDistance = latestPoint
+    ? distanceToWall(latestPoint.spot, latestPoint.ce_wall, 'CE')
+    : null;
+  const currentPeDistance = latestPoint
+    ? distanceToWall(latestPoint.spot, latestPoint.pe_wall, 'PE')
+    : null;
 
   return (
     <section className="terminal-panel overflow-hidden" aria-label="Wall movement history">
@@ -502,6 +573,27 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
         </div>
       </div>
 
+      <div className="grid grid-cols-1 gap-2 px-3 pt-2 sm:grid-cols-3">
+        <div className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-sky-500/30 bg-sky-500/[0.07] px-3 py-2">
+          <span className="text-[10px] font-mono font-semibold text-sky-300">SPOT PRICE</span>
+          <strong className="font-mono text-sm tabular-nums text-sky-200">{fmtStrike(latestPoint?.spot)}</strong>
+        </div>
+        <div className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-red-500/20 bg-red-500/[0.04] px-3 py-2">
+          <div className="min-w-0">
+            <span className="block text-[9px] font-mono font-semibold text-red-300">CE DISTANCE</span>
+            <span className="block truncate text-[9px] font-mono text-terminal-muted">{distanceDescription(currentCeDistance, 'CE')}</span>
+          </div>
+          <strong className="shrink-0 font-mono text-sm tabular-nums text-red-200">{fmtDistance(currentCeDistance)}</strong>
+        </div>
+        <div className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-emerald-500/20 bg-emerald-500/[0.04] px-3 py-2">
+          <div className="min-w-0">
+            <span className="block text-[9px] font-mono font-semibold text-emerald-300">PE DISTANCE</span>
+            <span className="block truncate text-[9px] font-mono text-terminal-muted">{distanceDescription(currentPeDistance, 'PE')}</span>
+          </div>
+          <strong className="shrink-0 font-mono text-sm tabular-nums text-emerald-200">{fmtDistance(currentPeDistance)}</strong>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-3 p-3 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 rounded-md border border-terminal-border/70 bg-terminal-bg/60 p-2">
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2 px-1">
@@ -509,6 +601,7 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
             <div className="flex flex-wrap items-center gap-3 text-[10px] font-mono">
               <span className="flex items-center gap-1.5 text-red-300"><span className="h-0.5 w-5 bg-red-400" />CE WALL</span>
               <span className="flex items-center gap-1.5 text-emerald-300"><span className="h-0.5 w-5 bg-emerald-400" />PE WALL</span>
+              <span className="flex items-center gap-1.5 text-sky-300"><span className="h-0.5 w-5 bg-sky-400" />SPOT PRICE</span>
               {cutoff && (
                 <>
                   <span className="flex items-center gap-1.5 text-amber-300">
@@ -543,7 +636,7 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                   viewBox={`0 0 ${chart.width} ${chart.height}`}
                   className="block h-[250px] w-full cursor-crosshair overflow-visible"
                   role="img"
-                  aria-label="Step chart showing Call and Put open-interest wall strikes over time. Hover over a wall-change dot to inspect it; double-click a dot to pin its details for study."
+                  aria-label="Chart showing underlying spot price and Call and Put open-interest wall strikes over time. Hover to inspect synchronized price and wall values; double-click a wall-change dot to pin its details for study."
                   onPointerMove={handleChartPointerMove}
                   onPointerLeave={clearChartHover}
                 >
@@ -578,6 +671,21 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                 {cutoff && chart.pePastPath && (
                   <path d={chart.pePastPath} fill="none" stroke="#34d399" strokeWidth="3"
                     strokeOpacity="1" strokeLinejoin="round" strokeLinecap="round" />
+                )}
+                <path d={chart.spotPath} fill="none" stroke="#38bdf8" strokeWidth="2.5"
+                  strokeOpacity={cutoff ? 0.22 : 0.98} strokeLinejoin="round" strokeLinecap="round" />
+                {cutoff && chart.spotPastPath && (
+                  <path d={chart.spotPastPath} fill="none" stroke="#38bdf8" strokeWidth="2.7"
+                    strokeOpacity="1" strokeLinejoin="round" strokeLinecap="round" />
+                )}
+                {hoveredPoint && hoveredPoint.spot != null && (
+                  <g>
+                    <line x1={chart.xFor(hoveredPoint.timestamp)} x2={chart.xFor(hoveredPoint.timestamp)}
+                      y1={chart.top} y2={chart.height - chart.bottom}
+                      stroke="#38bdf8" strokeOpacity="0.45" strokeDasharray="3 4" />
+                    <circle cx={chart.xFor(hoveredPoint.timestamp)} cy={chart.yFor(hoveredPoint.spot)}
+                      r="4.5" fill="#38bdf8" stroke="#E0F2FE" strokeWidth="1.5" />
+                  </g>
                 )}
                 {events.map((event) => {
                   const x = chart.xFor(event.timestamp);
@@ -644,36 +752,73 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                   y1={chart.height - chart.bottom} y2={chart.height - chart.bottom}
                   stroke="currentColor" strokeOpacity="0.35" />
                 </svg>
-                {inspectorEvent && inspectorPosition && (
+                {(inspectorEvent || inspectorPoint) && inspectorPosition && (
                   <div
-                    className={`absolute z-30 w-56 rounded-md border border-slate-500/70 bg-slate-950/95 px-3 py-2 shadow-xl shadow-black/50 backdrop-blur-sm ${
+                    className={`absolute z-30 w-60 rounded-md border border-slate-500/70 bg-slate-950/95 px-3 py-2 shadow-xl shadow-black/50 backdrop-blur-sm ${
                       pinnedEvent ? 'pointer-events-none ring-1 ring-amber-400/60' : 'pointer-events-none'
                     }`}
                     style={{
-                      left: `clamp(8px, ${inspectorPosition.x + 14}px, calc(100% - 232px))`,
-                      top: `clamp(8px, ${inspectorPosition.y - 58}px, calc(100% - 76px))`,
+                      left: `clamp(8px, ${inspectorPosition.x + 14}px, calc(100% - 248px))`,
+                      top: `clamp(8px, ${inspectorPosition.y - 100}px, calc(100% - 180px))`,
                     }}
                     role="status"
                     aria-live="polite"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className={`text-[10px] font-mono font-bold ${inspectorEvent.side === 'CE' ? 'text-red-300' : 'text-emerald-300'}`}>
-                        {inspectorEvent.side} WALL SHIFT
+                      <span className={`text-[10px] font-mono font-bold ${
+                        inspectorEvent
+                          ? inspectorEvent.side === 'CE' ? 'text-red-300' : 'text-emerald-300'
+                          : 'text-sky-300'
+                      }`}>
+                        {inspectorEvent ? `${inspectorEvent.side} WALL SHIFT` : 'PRICE / WALL SNAPSHOT'}
                       </span>
                       <span className="text-[10px] font-mono tabular-nums text-white">
-                        {timeLabel(inspectorEvent.timestamp, true)}
+                        {inspectorPoint ? timeLabel(inspectorPoint.timestamp, true) : ''}
                       </span>
                     </div>
-                    <div className="mt-1.5 flex items-center gap-2 text-xs font-mono tabular-nums">
-                      <span className="text-slate-300">{fmtStrike(inspectorEvent.from_strike)}</span>
-                      <span className={inspectorEvent.side === 'CE' ? 'text-red-300' : 'text-emerald-300'}>→</span>
-                      <strong className={inspectorEvent.side === 'CE' ? 'text-red-200' : 'text-emerald-200'}>
-                        {fmtStrike(inspectorEvent.to_strike)}
-                      </strong>
-                    </div>
-                    <div className="mt-1 text-[9px] font-mono text-slate-400">
-                      OI: {fmtOi(inspectorEvent.from_oi)} → {fmtOi(inspectorEvent.to_oi)}
-                    </div>
+                    {inspectorIsFuture && (
+                      <div className="mt-1 text-[9px] font-mono font-bold tracking-wide text-amber-300">
+                        FUTURE SESSION CONTEXT
+                      </div>
+                    )}
+                    {inspectorEvent && (
+                      <>
+                        <div className="mt-1.5 flex items-center gap-2 text-xs font-mono tabular-nums">
+                          <span className="text-slate-300">{fmtStrike(inspectorEvent.from_strike)}</span>
+                          <span className={inspectorEvent.side === 'CE' ? 'text-red-300' : 'text-emerald-300'}>→</span>
+                          <strong className={inspectorEvent.side === 'CE' ? 'text-red-200' : 'text-emerald-200'}>
+                            {fmtStrike(inspectorEvent.to_strike)}
+                          </strong>
+                        </div>
+                        <div className="mt-1 text-[9px] font-mono text-slate-400">
+                          OI: {fmtOi(inspectorEvent.from_oi)} → {fmtOi(inspectorEvent.to_oi)}
+                        </div>
+                      </>
+                    )}
+                    {inspectorPoint && (
+                      <div className="mt-2 space-y-1 border-t border-white/10 pt-2">
+                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                          <span className="text-sky-300">SPOT</span>
+                          <strong className="tabular-nums text-sky-100">{fmtStrike(inspectorPoint.spot)}</strong>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                          <span className="text-red-300">CE WALL</span>
+                          <strong className="tabular-nums text-red-100">{fmtStrike(inspectorPoint.ce_wall)}</strong>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                          <span className="text-emerald-300">PE WALL</span>
+                          <strong className="tabular-nums text-emerald-100">{fmtStrike(inspectorPoint.pe_wall)}</strong>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[9px] font-mono">
+                          <span className="text-slate-400">CE DISTANCE</span>
+                          <span className="tabular-nums text-red-200">{fmtDistance(inspectorCeDistance)}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[9px] font-mono">
+                          <span className="text-slate-400">PE DISTANCE</span>
+                          <span className="tabular-nums text-emerald-200">{fmtDistance(inspectorPeDistance)}</span>
+                        </div>
+                      </div>
+                    )}
                     <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-1.5">
                       {pinnedEvent ? (
                         <>
@@ -714,7 +859,7 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
           )}
           <div className="mt-1 flex items-center justify-between px-1 text-[9px] font-mono text-terminal-muted/70">
             <span>TIME →</span>
-            <span>Change time = first saved snapshot showing the new wall.</span>
+            <span>Blue = underlying spot · wall levels carry forward between eligible scans.</span>
           </div>
         </div>
 
