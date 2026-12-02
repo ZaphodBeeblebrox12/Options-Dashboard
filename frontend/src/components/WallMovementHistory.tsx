@@ -573,26 +573,7 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 px-3 pt-2 sm:grid-cols-3">
-        <div className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-sky-500/30 bg-sky-500/[0.07] px-3 py-2">
-          <span className="text-[10px] font-mono font-semibold text-sky-300">SPOT PRICE</span>
-          <strong className="font-mono text-sm tabular-nums text-sky-200">{fmtStrike(latestPoint?.spot)}</strong>
-        </div>
-        <div className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-red-500/20 bg-red-500/[0.04] px-3 py-2">
-          <div className="min-w-0">
-            <span className="block text-[9px] font-mono font-semibold text-red-300">CE DISTANCE</span>
-            <span className="block truncate text-[9px] font-mono text-terminal-muted">{distanceDescription(currentCeDistance, 'CE')}</span>
-          </div>
-          <strong className="shrink-0 font-mono text-sm tabular-nums text-red-200">{fmtDistance(currentCeDistance)}</strong>
-        </div>
-        <div className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-emerald-500/20 bg-emerald-500/[0.04] px-3 py-2">
-          <div className="min-w-0">
-            <span className="block text-[9px] font-mono font-semibold text-emerald-300">PE DISTANCE</span>
-            <span className="block truncate text-[9px] font-mono text-terminal-muted">{distanceDescription(currentPeDistance, 'PE')}</span>
-          </div>
-          <strong className="shrink-0 font-mono text-sm tabular-nums text-emerald-200">{fmtDistance(currentPeDistance)}</strong>
-        </div>
-      </div>
+
 
       <div className="grid grid-cols-1 gap-3 p-3 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 rounded-md border border-terminal-border/70 bg-terminal-bg/60 p-2">
