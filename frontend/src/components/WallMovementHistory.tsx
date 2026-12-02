@@ -741,12 +741,6 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                       </span>
                     </div>
 
-                    {inspectorIsFuture && (
-                      <div className="border-b border-amber-400/25 py-1 text-[8px] font-mono font-bold tracking-wide text-amber-200">
-                        FUTURE SESSION CONTEXT
-                      </div>
-                    )}
-
                     {inspectorPoint && (
                       <>
                         <div className="flex items-center justify-between gap-3 border-b border-slate-700/80 py-2">
