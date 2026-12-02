@@ -601,7 +601,7 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
               <div ref={chartWrapRef} className="relative">
                 <svg
                   viewBox={`0 0 ${chart.width} ${chart.height}`}
-                  className="block h-[250px] w-full cursor-crosshair overflow-visible"
+                  className={`block h-[250px] w-full ${inspectorPosition ? 'cursor-none' : 'cursor-crosshair'} overflow-visible`}
                   role="img"
                   aria-label="Chart showing underlying spot price and Call and Put open-interest wall strikes over time. Hover to inspect synchronized price and wall values; double-click a wall-change dot to pin its details for study."
                   onPointerMove={handleChartPointerMove}
