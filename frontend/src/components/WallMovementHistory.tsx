@@ -389,14 +389,8 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
     previousInspectorPoint?.ce_wall ?? inspectorPoint?.ce_wall ?? null;
   const inspectorPePreviousWall = inspectorPeEvent?.from_strike ??
     previousInspectorPoint?.pe_wall ?? inspectorPoint?.pe_wall ?? null;
-  const inspectorCePreviousOi = inspectorCeEvent?.from_oi ??
-    previousInspectorPoint?.ce_oi ?? inspectorPoint?.ce_oi ?? null;
-  const inspectorPePreviousOi = inspectorPeEvent?.from_oi ??
-    previousInspectorPoint?.pe_oi ?? inspectorPoint?.pe_oi ?? null;
   const inspectorCeCurrentWall = inspectorCeEvent?.to_strike ?? inspectorPoint?.ce_wall ?? null;
   const inspectorPeCurrentWall = inspectorPeEvent?.to_strike ?? inspectorPoint?.pe_wall ?? null;
-  const inspectorCeCurrentOi = inspectorCeEvent?.to_oi ?? inspectorPoint?.ce_oi ?? null;
-  const inspectorPeCurrentOi = inspectorPeEvent?.to_oi ?? inspectorPoint?.pe_oi ?? null;
   const inspectorCeMoved = !!inspectorCeEvent ||
     (inspectorCePreviousWall != null && inspectorCeCurrentWall != null &&
       inspectorCePreviousWall !== inspectorCeCurrentWall);
