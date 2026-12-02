@@ -371,32 +371,6 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
   const inspectorPoint = inspectorEvent
     ? points.find((point) => canonicalTimestamp(point.timestamp) === canonicalTimestamp(inspectorEvent.timestamp)) ?? null
     : hoveredPoint;
-  const inspectorTimeline = payload?.points ?? [];
-  const inspectorPointIndex = inspectorPoint
-    ? inspectorTimeline.findIndex((point) =>
-        canonicalTimestamp(point.timestamp) === canonicalTimestamp(inspectorPoint.timestamp))
-    : -1;
-  const previousInspectorPoint = inspectorPointIndex > 0
-    ? inspectorTimeline[inspectorPointIndex - 1]
-    : null;
-  const inspectorPointEvents = inspectorPoint
-    ? (payload?.events ?? []).filter((event) =>
-        canonicalTimestamp(event.timestamp) === canonicalTimestamp(inspectorPoint.timestamp))
-    : [];
-  const inspectorCeEvent = inspectorPointEvents.find((event) => event.side === 'CE') ?? null;
-  const inspectorPeEvent = inspectorPointEvents.find((event) => event.side === 'PE') ?? null;
-  const inspectorCePreviousWall = inspectorCeEvent?.from_strike ??
-    previousInspectorPoint?.ce_wall ?? inspectorPoint?.ce_wall ?? null;
-  const inspectorPePreviousWall = inspectorPeEvent?.from_strike ??
-    previousInspectorPoint?.pe_wall ?? inspectorPoint?.pe_wall ?? null;
-  const inspectorCeCurrentWall = inspectorCeEvent?.to_strike ?? inspectorPoint?.ce_wall ?? null;
-  const inspectorPeCurrentWall = inspectorPeEvent?.to_strike ?? inspectorPoint?.pe_wall ?? null;
-  const inspectorCeMoved = !!inspectorCeEvent ||
-    (inspectorCePreviousWall != null && inspectorCeCurrentWall != null &&
-      inspectorCePreviousWall !== inspectorCeCurrentWall);
-  const inspectorPeMoved = !!inspectorPeEvent ||
-    (inspectorPePreviousWall != null && inspectorPeCurrentWall != null &&
-      inspectorPePreviousWall !== inspectorPeCurrentWall);
   const inspectorCeDistance = inspectorPoint
     ? distanceToWall(inspectorPoint.spot, inspectorPoint.ce_wall, 'CE')
     : null;
