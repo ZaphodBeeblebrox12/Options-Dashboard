@@ -1039,21 +1039,25 @@ _WALL_HISTORY_CACHE_TTL = 10.0
 
 
 def _load_wall_history_payload(date_str: str, index_name: str) -> dict:
-    """Return actionable CE and PE OI walls from volume-eligible contracts.
+    """Return intraday spot prices alongside actionable CE and PE OI walls.
 
-    Each contract is evaluated independently and needs stored volume >= 2.
-    Older snapshots predate reliable volume_valid provenance and default that
-    flag to zero after migration. Their saved volume values remain usable for
-    historical wall reconstruction; zero/one-volume contracts stay excluded.
-    Raw option rows remain untouched and available for audit.
+    Spot is sourced from the same persisted snapshot as the option-chain OI,
+    so every plotted price is time-aligned with the corresponding wall scan.
+    Snapshots are retained even when one side has no volume-eligible contract;
+    the last known wall is carried forward until a new eligible wall appears.
     """
     with get_db() as conn:
         rows = conn.execute(
             """
-            WITH ranked_walls AS (
+            WITH session_snapshots AS (
+                SELECT id, timestamp, spot
+                FROM snapshots
+                WHERE index_name = ?
+                  AND date(timestamp) = ?
+            ),
+            ranked_walls AS (
                 SELECT
                     s.id AS snapshot_id,
-                    s.timestamp AS timestamp,
                     o.option_type AS side,
                     o.strike AS strike,
                     COALESCE(o.oi, 0) AS oi,
@@ -1061,21 +1065,26 @@ def _load_wall_history_payload(date_str: str, index_name: str) -> dict:
                         PARTITION BY s.id, o.option_type
                         ORDER BY COALESCE(o.oi, 0) DESC, o.strike ASC
                     ) AS wall_rank
-                FROM snapshots AS s
+                FROM session_snapshots AS s
                 JOIN option_snapshots AS o
                   ON o.snapshot_id = s.id
-                 AND o.index_name = s.index_name
-                WHERE s.index_name = ?
-                  AND date(s.timestamp) = ?
-                  AND o.option_type IN ('CE', 'PE')
+                 AND o.index_name = ?
+                WHERE o.option_type IN ('CE', 'PE')
                   AND COALESCE(o.volume, 0) >= ?
             )
-            SELECT timestamp, side, strike, oi
-            FROM ranked_walls
-            WHERE wall_rank = 1
-            ORDER BY timestamp ASC, side ASC
+            SELECT
+                s.timestamp,
+                s.spot,
+                rw.side,
+                rw.strike,
+                rw.oi
+            FROM session_snapshots AS s
+            LEFT JOIN ranked_walls AS rw
+              ON rw.snapshot_id = s.id
+             AND rw.wall_rank = 1
+            ORDER BY s.timestamp ASC, rw.side ASC
             """,
-            (index_name, date_str, MIN_ELIGIBLE_VOLUME),
+            (index_name, date_str, index_name, MIN_ELIGIBLE_VOLUME),
         ).fetchall()
 
     by_timestamp: dict = {}
@@ -1083,26 +1092,38 @@ def _load_wall_history_payload(date_str: str, index_name: str) -> dict:
         timestamp = str(row["timestamp"])
         point = by_timestamp.setdefault(timestamp, {
             "timestamp": timestamp,
+            "spot": None,
             "ce_wall": None,
             "ce_oi": None,
             "pe_wall": None,
             "pe_oi": None,
         })
+        if row["spot"] is not None:
+            point["spot"] = float(row["spot"])
+        if row["side"] not in ("CE", "PE") or row["strike"] is None:
+            continue
         prefix = "ce" if row["side"] == "CE" else "pe"
-        point[f"{prefix}_wall"] = int(row["strike"]) if float(row["strike"]).is_integer() else float(row["strike"])
+        strike = float(row["strike"])
+        point[f"{prefix}_wall"] = int(strike) if strike.is_integer() else strike
         point[f"{prefix}_oi"] = int(row["oi"] or 0)
 
     points = [by_timestamp[key] for key in sorted(by_timestamp)]
     events = []
     previous = {"CE": None, "PE": None}
 
+    # Carry the latest known wall through snapshots where that side temporarily
+    # has no eligible contract. This keeps the level continuous and lets the
+    # replay summary use the latest underlying spot without losing wall context.
     for point in points:
         for side, prefix in (("CE", "ce"), ("PE", "pe")):
             strike = point[f"{prefix}_wall"]
             oi = point[f"{prefix}_oi"]
-            if strike is None:
-                continue
             prior = previous[side]
+            if strike is None:
+                if prior is not None:
+                    point[f"{prefix}_wall"] = prior["strike"]
+                    point[f"{prefix}_oi"] = prior["oi"]
+                continue
             if prior is not None and prior["strike"] != strike:
                 events.append({
                     "side": side,
@@ -1120,7 +1141,6 @@ def _load_wall_history_payload(date_str: str, index_name: str) -> dict:
         "points": points,
         "events": events,
     }
-
 
 @app.get("/api/wall-history")
 async def get_wall_history(
