@@ -279,6 +279,7 @@ class ChartAlertEngine:
             if len(bars) > 250:
                 del bars[:-250]
             values = _technical_values(bars)
+            previous_values = _technical_values(bars[:-1]) if len(bars) > 1 else {}
 
         if not values:
             return []
@@ -297,6 +298,10 @@ class ChartAlertEngine:
                     continue
 
                 previous = rule["last_value"]
+                if previous is None:
+                    # A rule added after this symbol's candle cache was warm
+                    # must still be able to detect the very next cross.
+                    previous = previous_values.get(metric)
                 threshold = float(rule["threshold"])
                 operator = rule["operator"]
                 if operator == "above":
