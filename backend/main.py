@@ -44,6 +44,11 @@ from models import CurrentState, TimestampList
 from snapshot_engine import SnapshotEngine, is_market_open, market_open_for, _special_session_hours, market_time_ist
 from streamer_integration import streamer_adapter, ANGEL_ONE_AVAILABLE, STREAMING_INDICES, TIER1_INDICES, TIER2_STOCKS
 from candle_builder import candle_builder
+from chart_alerts import (
+    ChartAlertEngine, init_chart_alerts_db, list_chart_alert_rules,
+    create_chart_alert_rule, update_chart_alert_rule, delete_chart_alert_rule,
+    list_chart_alert_history,
+)
 from wall_scanner import wall_scanner
 import app_settings
 import app_perf
@@ -80,6 +85,7 @@ logging.basicConfig(
 logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
 
 snapshot_engine = SnapshotEngine()
+chart_alert_engine = ChartAlertEngine(candle_builder.load_1m)
 alert_broadcast_queue: asyncio.Queue = asyncio.Queue()
 _main_loop: asyncio.AbstractEventLoop | None = None
 
@@ -261,6 +267,7 @@ async def lifespan(app: FastAPI):
     except Exception as _e:
         print(f"[DB] perf index check skipped: {_e}")
     init_alert_db()
+    init_chart_alerts_db()
     app_settings.init_settings()
     set_risk_free_rate(app_settings.get_risk_free_rate())
     candle_builder.start()   # 1m CASH candles: own sweeper+writer threads
@@ -387,6 +394,7 @@ async def lifespan(app: FastAPI):
         wall_scanner.on_alert = _dispatch_scanner_alert
         candle_builder.subscribe_1m(wall_scanner.on_1m_close)
         candle_builder.subscribe_1m(_broadcast_chart_candle)
+        candle_builder.subscribe_1m(_evaluate_chart_alerts_on_candle)
         wall_scanner.start()
         for index_name in list(streamer_adapter.streamers.keys()):
             streamer = streamer_adapter.get_streamer(index_name)
@@ -541,6 +549,20 @@ def _dispatch_fired_alerts(fired) -> None:
                 alert_broadcast_queue.put(alert.model_dump()),
                 _main_loop,
             )
+
+
+def _evaluate_chart_alerts_on_candle(candle: dict) -> None:
+    """Evaluate persistent server chart rules after a 1m candle commits."""
+    try:
+        for alert in chart_alert_engine.on_candle(candle):
+            logging.info(
+                "[ChartAlerts] %s %s %s %s %.4f",
+                alert.get("symbol"), alert.get("metric"),
+                alert.get("operator"), alert.get("name"),
+                alert.get("actual_value", 0),
+            )
+    except Exception as exc:
+        logging.exception("[ChartAlerts] Candle evaluation failed: %s", exc)
 
 
 def _evaluate_snapshot_alerts(snapshot: dict, index_name: str) -> None:
@@ -2369,6 +2391,48 @@ async def test_telegram(cfg: dict):
         cfg.get("chat_id", ""),
     )
     return {"success": success, "message": msg}
+
+
+@app.get("/api/chart/alerts")
+async def get_chart_alert_rules(symbol: str = Query(default=None)):
+    return {"rules": await asyncio.to_thread(list_chart_alert_rules, symbol)}
+
+
+@app.post("/api/chart/alerts")
+async def post_chart_alert_rule(payload: dict):
+    try:
+        return await asyncio.to_thread(create_chart_alert_rule, payload)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.patch("/api/chart/alerts/{rule_id}")
+async def patch_chart_alert_rule(rule_id: str, payload: dict):
+    try:
+        result = await asyncio.to_thread(update_chart_alert_rule, rule_id, payload)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    if result is None:
+        raise HTTPException(status_code=404, detail="Chart alert rule not found")
+    return result
+
+
+@app.delete("/api/chart/alerts/{rule_id}")
+async def remove_chart_alert_rule(rule_id: str):
+    removed = await asyncio.to_thread(delete_chart_alert_rule, rule_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail="Chart alert rule not found")
+    return {"status": "deleted", "id": rule_id}
+
+
+@app.get("/api/chart/alerts/history")
+async def get_chart_alert_history(
+    symbol: str = Query(default=None),
+    after_id: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=200),
+):
+    events = await asyncio.to_thread(list_chart_alert_history, symbol, after_id, limit)
+    return {"events": events}
 
 
 @app.get("/api/scanner/candles")
