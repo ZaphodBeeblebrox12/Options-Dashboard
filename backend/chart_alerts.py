@@ -231,9 +231,12 @@ def _technical_values(bars: list[dict[str, Any]]) -> dict[str, float]:
         result["ema20"] = ema
 
     if len(closes) >= 15:
-        changes = [closes[index] - closes[index - 1] for index in range(len(closes) - 14, len(closes))]
-        avg_gain = sum(max(change, 0) for change in changes) / 14
-        avg_loss = sum(max(-change, 0) for change in changes) / 14
+        changes = [closes[index] - closes[index - 1] for index in range(1, len(closes))]
+        avg_gain = sum(max(change, 0) for change in changes[:14]) / 14
+        avg_loss = sum(max(-change, 0) for change in changes[:14]) / 14
+        for change in changes[14:]:
+            avg_gain = (avg_gain * 13 + max(change, 0)) / 14
+            avg_loss = (avg_loss * 13 + max(-change, 0)) / 14
         result["rsi14"] = 100.0 if avg_loss == 0 and avg_gain else (
             50.0 if avg_loss == 0 else 100 - 100 / (1 + avg_gain / avg_loss)
         )
