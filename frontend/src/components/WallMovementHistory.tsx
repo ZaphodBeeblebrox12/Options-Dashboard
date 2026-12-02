@@ -86,13 +86,6 @@ function fmtDistance(value: number | null): string {
   return `${rounded > 0 ? '+' : ''}${rounded.toLocaleString('en-IN')} pts`;
 }
 
-function distanceDescription(value: number | null, side: WallSide): string {
-  if (value == null) return 'Distance unavailable';
-  if (Math.abs(value) < 0.5) return 'Price at wall';
-  if (side === 'CE') return value > 0 ? 'Price below CE wall' : 'Price above CE wall';
-  return value > 0 ? 'Price above PE wall' : 'Price below PE wall';
-}
-
 function eventKey(event: WallEvent): string {
   return `${event.side}|${canonicalTimestamp(event.timestamp)}|${event.from_strike}|${event.to_strike}`;
 }
@@ -506,13 +499,6 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
 
   const isLoading = payloadState.key !== requestKey || payloadState.loading;
   const error = payloadState.key === requestKey ? payloadState.error : null;
-  const currentCeDistance = latestPoint
-    ? distanceToWall(latestPoint.spot, latestPoint.ce_wall, 'CE')
-    : null;
-  const currentPeDistance = latestPoint
-    ? distanceToWall(latestPoint.spot, latestPoint.pe_wall, 'PE')
-    : null;
-
   return (
     <section className="terminal-panel overflow-hidden" aria-label="Wall movement history">
       <div className="terminal-header flex flex-wrap items-center justify-between gap-2">
