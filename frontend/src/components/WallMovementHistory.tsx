@@ -781,11 +781,11 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                 {(inspectorEvent || inspectorPoint) && inspectorPosition && (
                   <div
                     className={
-                      'absolute z-30 w-[320px] max-w-full rounded-md border border-slate-600/90 bg-[#07111b]/[0.98] px-2.5 py-2 shadow-[0_12px_30px_rgba(0,0,0,0.72)] backdrop-blur-sm ' +
+                      'absolute z-30 w-[320px] max-w-[calc(100%-16px)] rounded-md border border-slate-600/90 bg-[#07111b]/[0.98] px-2.5 py-2 shadow-[0_12px_30px_rgba(0,0,0,0.72)] backdrop-blur-sm ' +
                       (pinnedEvent ? 'pointer-events-none ring-1 ring-amber-400/70' : 'pointer-events-none')
                     }
                     style={{
-                      left: 'clamp(8px, ' + (inspectorPosition.x + 14) + 'px, calc(100% - 328px))',
+                      left: 'clamp(8px, ' + (inspectorPosition.x + 14) + 'px, max(8px, calc(100% - 328px)))',
                       top: 'clamp(8px, ' + (inspectorPosition.y - 112) + 'px, calc(100% - 216px))',
                     }}
                     role="status"
