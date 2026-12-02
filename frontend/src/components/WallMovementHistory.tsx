@@ -518,7 +518,7 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
   const isLoading = payloadState.key !== requestKey || payloadState.loading;
   const error = payloadState.key === requestKey ? payloadState.error : null;
   return (
-    <section className="terminal-panel overflow-hidden" aria-label="Wall movement history">
+    <section className="terminal-panel overflow-visible" aria-label="Wall movement history">
       <div className="terminal-header flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Activity className="h-4 w-4 text-terminal-atm" />
@@ -740,13 +740,13 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                 {(inspectorEvent || inspectorPoint) && inspectorPosition && (
                   <div
                     className={
-                      'absolute z-30 w-[320px] max-w-[calc(100%-16px)] rounded-md border border-slate-600/90 bg-[#07111b]/[0.98] px-2.5 py-2 shadow-[0_12px_30px_rgba(0,0,0,0.72)] backdrop-blur-sm ' +
+                      'absolute z-30 w-[320px] max-w-[calc(100%-16px)] top-[var(--inspector-top)] xl:top-[calc(100%_-_18px)] rounded-md border border-slate-600/90 bg-[#07111b]/[0.98] px-2.5 py-2 shadow-[0_12px_30px_rgba(0,0,0,0.72)] backdrop-blur-sm ' +
                       (pinnedEvent ? 'pointer-events-none ring-1 ring-amber-400/70' : 'pointer-events-none')
                     }
                     style={{
                       left: inspectorLeft,
-                      top: 'clamp(8px, ' + (inspectorPosition.y - 100) + 'px, calc(100% - 188px))',
-                    }}
+                      '--inspector-top': 'clamp(8px, ' + (inspectorPosition.y - 100) + 'px, calc(100% - 188px))',
+                    } as React.CSSProperties}
                     role="status"
                     aria-live="polite"
                   >
