@@ -808,12 +808,12 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                           <div className="min-w-0 rounded-[3px] border border-[#216253] bg-[#071719] px-2.5 py-2">
                             <div className="flex items-center justify-between gap-1">
                               <span className="text-[9px] font-mono font-extrabold tracking-[0.1em] text-emerald-200">PE WALL</span>
-                              <strong className="whitespace-nowrap text-[10px] font-mono font-extrabold tabular-nums text-white">
+                              <strong className="whitespace-nowrap text-[13px] font-mono font-extrabold tabular-nums text-white">
                                 {fmtStrike(inspectorPoint.pe_wall)}
                               </strong>
                             </div>
                             <div className="mt-2 flex items-center justify-between gap-1 border-t border-slate-700/60 pt-1.5">
-                              <span className="text-[8px] font-mono font-bold tracking-wide text-slate-300">PE DISTANCE</span>
+                              <span className="text-[9px] font-mono font-bold tracking-wide text-slate-200">PE DISTANCE</span>
                               <strong className="whitespace-nowrap text-[12px] font-mono font-extrabold tabular-nums text-emerald-100">
                                 {fmtDistance(inspectorPeDistance)}
                               </strong>
