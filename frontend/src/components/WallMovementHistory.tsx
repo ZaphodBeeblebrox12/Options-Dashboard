@@ -372,6 +372,24 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
     : null;
   const inspectorIsFuture = !!cutoff && !!inspectorPoint &&
     canonicalTimestamp(inspectorPoint.timestamp) > cutoff;
+  // Keep the pointer/crosshair visible by placing the inspector on whichever
+  // side has room. Near the right edge it flips left instead of clamping over
+  // the chart point the user is trying to inspect.
+  const inspectorLeft = inspectorPosition
+    ? (() => {
+        const wrapperWidth = chartWrapRef.current?.clientWidth ?? chart?.width ?? 900;
+        const edge = 8;
+        const gap = 14;
+        const tooltipWidth = Math.min(320, Math.max(0, wrapperWidth - edge * 2));
+        const leftSpace = inspectorPosition.x - gap - edge;
+        const rightSpace = wrapperWidth - inspectorPosition.x - gap - edge;
+        const placeLeft = rightSpace < tooltipWidth && leftSpace > rightSpace;
+        const candidate = placeLeft
+          ? inspectorPosition.x - gap - tooltipWidth
+          : inspectorPosition.x + gap;
+        return Math.max(edge, Math.min(candidate, wrapperWidth - tooltipWidth - edge));
+      })()
+    : 8;
   const activeEvent = pinnedEvent ?? hoveredEvent ?? selectedEvent;
   const activeEventKey = activeEvent ? eventKey(activeEvent) : null;
 
@@ -601,7 +619,7 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
               <div ref={chartWrapRef} className="relative">
                 <svg
                   viewBox={`0 0 ${chart.width} ${chart.height}`}
-                  className={`block h-[250px] w-full ${inspectorPosition ? 'cursor-none' : 'cursor-crosshair'} overflow-visible`}
+                  className="block h-[250px] w-full cursor-crosshair overflow-visible"
                   role="img"
                   aria-label="Chart showing underlying spot price and Call and Put open-interest wall strikes over time. Hover to inspect synchronized price and wall values; double-click a wall-change dot to pin its details for study."
                   onPointerMove={handleChartPointerMove}
@@ -726,7 +744,7 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                       (pinnedEvent ? 'pointer-events-none ring-1 ring-amber-400/70' : 'pointer-events-none')
                     }
                     style={{
-                      left: 'clamp(8px, ' + (inspectorPosition.x + 14) + 'px, max(8px, calc(100% - 328px)))',
+                      left: inspectorLeft,
                       top: 'clamp(8px, ' + (inspectorPosition.y - 100) + 'px, calc(100% - 188px))',
                     }}
                     role="status"
