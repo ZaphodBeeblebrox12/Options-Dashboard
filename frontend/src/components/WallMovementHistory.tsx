@@ -781,25 +781,18 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                 {(inspectorEvent || inspectorPoint) && inspectorPosition && (
                   <div
                     className={
-                      'absolute z-30 w-[288px] max-w-full rounded-md border border-slate-600/90 bg-[#07111b]/[0.98] px-2.5 py-2 shadow-[0_12px_30px_rgba(0,0,0,0.72)] backdrop-blur-sm ' +
+                      'absolute z-30 w-[320px] max-w-full rounded-md border border-slate-600/90 bg-[#07111b]/[0.98] px-2.5 py-2 shadow-[0_12px_30px_rgba(0,0,0,0.72)] backdrop-blur-sm ' +
                       (pinnedEvent ? 'pointer-events-none ring-1 ring-amber-400/70' : 'pointer-events-none')
                     }
                     style={{
-                      left: 'clamp(8px, ' + (inspectorPosition.x + 14) + 'px, calc(100% - 296px))',
-                      top: 'clamp(8px, ' + (inspectorPosition.y - 112) + 'px, calc(100% - 224px))',
+                      left: 'clamp(8px, ' + (inspectorPosition.x + 14) + 'px, calc(100% - 328px))',
+                      top: 'clamp(8px, ' + (inspectorPosition.y - 112) + 'px, calc(100% - 216px))',
                     }}
                     role="status"
                     aria-live="polite"
                   >
                     <div className="flex items-center justify-between gap-2 pb-1.5">
-                      <span
-                        className={
-                          'text-[9px] font-mono font-extrabold tracking-[0.12em] ' +
-                          (inspectorEvent
-                            ? inspectorEvent.side === 'CE' ? 'text-red-200' : 'text-emerald-200'
-                            : 'text-sky-200')
-                        }
-                      >
+                      <span className="text-[9px] font-mono font-extrabold tracking-[0.12em] text-sky-200">
                         {inspectorCeMoved || inspectorPeMoved ? 'WALL MOVEMENT' : 'PRICE / WALL SNAPSHOT'}
                       </span>
                       <span className="rounded-sm border border-slate-700 bg-slate-800/90 px-2 py-1 text-[10px] font-mono font-semibold tabular-nums text-slate-100">
@@ -817,7 +810,7 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                       <>
                         <div className="flex items-center justify-between gap-3 border-y border-slate-700/80 py-1.5">
                           <span className="text-[9px] font-mono font-bold tracking-[0.1em] text-sky-300">SPOT PRICE</span>
-                          <strong className="text-[12px] font-mono font-extrabold tabular-nums text-white">
+                          <strong className="whitespace-nowrap text-[12px] font-mono font-extrabold tabular-nums text-white">
                             {fmtStrike(inspectorPoint.spot)}
                           </strong>
                         </div>
@@ -833,20 +826,18 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                                 {inspectorCeMoved ? 'MOVED' : 'HELD'}
                               </span>
                             </div>
-                            {inspectorCeMoved && (
-                              <div className="mb-1.5 border-b border-dashed border-[#3b2a35] pb-1.5">
-                                <div className="text-[8px] font-mono tracking-wide text-slate-500">PREVIOUS</div>
-                                <div className="mt-0.5 whitespace-nowrap text-[12px] font-mono font-semibold tabular-nums text-slate-300">
+                            <div className="space-y-1">
+                              <div className="grid grid-cols-[1fr_auto] items-center gap-2 border-b border-dashed border-[#3b2a35] pb-1">
+                                <span className="text-[8px] font-mono tracking-wide text-slate-500">PREVIOUS</span>
+                                <strong className="whitespace-nowrap text-[11px] font-mono font-semibold tabular-nums text-slate-200">
                                   {fmtStrike(inspectorCePreviousWall)}
-                                </div>
+                                </strong>
                               </div>
-                            )}
-                            <div className="min-w-0">
-                              <div className="text-[8px] font-mono font-bold tracking-wide text-slate-400">
-                                {inspectorCeMoved ? 'CURRENT' : 'WALL STRIKE'}
-                              </div>
-                              <div className="mt-0.5 whitespace-nowrap text-[14px] font-mono font-extrabold tabular-nums text-red-100">
-                                {fmtStrike(inspectorCeCurrentWall)}
+                              <div className="grid grid-cols-[1fr_auto] items-center gap-2">
+                                <span className="text-[8px] font-mono font-bold tracking-wide text-slate-400">CURRENT</span>
+                                <strong className="whitespace-nowrap text-[13px] font-mono font-extrabold tabular-nums text-red-100">
+                                  {fmtStrike(inspectorCeCurrentWall)}
+                                </strong>
                               </div>
                             </div>
                             <div className="mt-1.5 border-t border-dashed border-[#3b2a35] pt-1.5">
@@ -867,20 +858,18 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                                 {inspectorPeMoved ? 'MOVED' : 'HELD'}
                               </span>
                             </div>
-                            {inspectorPeMoved && (
-                              <div className="mb-1.5 border-b border-dashed border-[#1d493f] pb-1.5">
-                                <div className="text-[8px] font-mono tracking-wide text-slate-500">PREVIOUS</div>
-                                <div className="mt-0.5 whitespace-nowrap text-[12px] font-mono font-semibold tabular-nums text-slate-300">
+                            <div className="space-y-1">
+                              <div className="grid grid-cols-[1fr_auto] items-center gap-2 border-b border-dashed border-[#1d493f] pb-1">
+                                <span className="text-[8px] font-mono tracking-wide text-slate-500">PREVIOUS</span>
+                                <strong className="whitespace-nowrap text-[11px] font-mono font-semibold tabular-nums text-slate-200">
                                   {fmtStrike(inspectorPePreviousWall)}
-                                </div>
+                                </strong>
                               </div>
-                            )}
-                            <div className="min-w-0">
-                              <div className="text-[8px] font-mono font-bold tracking-wide text-slate-400">
-                                {inspectorPeMoved ? 'CURRENT' : 'WALL STRIKE'}
-                              </div>
-                              <div className="mt-0.5 whitespace-nowrap text-[14px] font-mono font-extrabold tabular-nums text-emerald-100">
-                                {fmtStrike(inspectorPeCurrentWall)}
+                              <div className="grid grid-cols-[1fr_auto] items-center gap-2">
+                                <span className="text-[8px] font-mono font-bold tracking-wide text-slate-400">CURRENT</span>
+                                <strong className="whitespace-nowrap text-[13px] font-mono font-extrabold tabular-nums text-emerald-100">
+                                  {fmtStrike(inspectorPeCurrentWall)}
+                                </strong>
                               </div>
                             </div>
                             <div className="mt-1.5 border-t border-dashed border-[#1d493f] pt-1.5">
