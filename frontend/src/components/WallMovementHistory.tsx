@@ -829,8 +829,8 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                         </div>
 
                         <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-                          <div className="min-w-0 rounded-[3px] border border-[#633a49] bg-[#0c1723] px-2 py-1.5">
-                            <div className="mb-1 flex items-center justify-between gap-1">
+                          <div className="min-w-0 rounded-[3px] border border-[#633a49] bg-[#0c1723] px-2 py-2">
+                            <div className="mb-1.5 flex items-center justify-between gap-1">
                               <span className="text-[9px] font-mono font-extrabold tracking-[0.1em] text-red-200">CE WALL</span>
                               <span className={
                                 'text-[8px] font-mono font-bold tracking-wide ' +
@@ -839,41 +839,32 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                                 {inspectorCeMoved ? 'MOVED' : 'HELD'}
                               </span>
                             </div>
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="text-[8px] font-mono text-slate-500">PREV</span>
-                              <strong className="min-w-0 truncate text-[10px] font-mono font-semibold tabular-nums text-slate-300">
-                                {fmtStrike(inspectorCePreviousWall)}
-                              </strong>
-                              <span className="text-slate-600">→</span>
-                              <span className="text-[8px] font-mono text-slate-500">NOW</span>
-                              <strong className="min-w-0 truncate text-[11px] font-mono font-extrabold tabular-nums text-red-100">
+                            {inspectorCeMoved && (
+                              <div className="mb-1.5 border-b border-dashed border-[#3b2a35] pb-1.5">
+                                <div className="text-[8px] font-mono tracking-wide text-slate-500">PREVIOUS</div>
+                                <div className="mt-0.5 whitespace-nowrap text-[12px] font-mono font-semibold tabular-nums text-slate-300">
+                                  {fmtStrike(inspectorCePreviousWall)}
+                                </div>
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="text-[8px] font-mono font-bold tracking-wide text-slate-400">
+                                {inspectorCeMoved ? 'CURRENT' : 'WALL STRIKE'}
+                              </div>
+                              <div className="mt-0.5 whitespace-nowrap text-[14px] font-mono font-extrabold tabular-nums text-red-100">
                                 {fmtStrike(inspectorCeCurrentWall)}
-                              </strong>
-                            </div>
-                            <div className="mt-1.5 grid grid-cols-2 gap-1 border-t border-dashed border-[#3b2a35] pt-1">
-                              <div className="min-w-0">
-                                <div className="text-[7px] font-mono tracking-wide text-slate-500">OI BEFORE</div>
-                                <div className="truncate text-[9px] font-mono tabular-nums text-slate-300">
-                                  {fmtOi(inspectorCePreviousOi)}
-                                </div>
-                              </div>
-                              <div className="min-w-0 text-right">
-                                <div className="text-[7px] font-mono tracking-wide text-slate-500">OI AFTER</div>
-                                <div className="truncate text-[9px] font-mono font-bold tabular-nums text-red-200">
-                                  {fmtOi(inspectorCeCurrentOi)}
-                                </div>
                               </div>
                             </div>
-                            <div className="mt-1 border-t border-dashed border-[#3b2a35] pt-1">
-                              <div className="text-[7px] font-mono tracking-wide text-slate-500">DISTANCE TO SPOT</div>
-                              <div className="text-[10px] font-mono font-bold tabular-nums text-red-200">
+                            <div className="mt-1.5 border-t border-dashed border-[#3b2a35] pt-1.5">
+                              <div className="text-[8px] font-mono tracking-wide text-slate-400">DISTANCE TO SPOT</div>
+                              <div className="mt-0.5 whitespace-nowrap text-[11px] font-mono font-bold tabular-nums text-red-200">
                                 {fmtDistance(inspectorCeDistance)}
                               </div>
                             </div>
                           </div>
 
-                          <div className="min-w-0 rounded-[3px] border border-[#216253] bg-[#0c1723] px-2 py-1.5">
-                            <div className="mb-1 flex items-center justify-between gap-1">
+                          <div className="min-w-0 rounded-[3px] border border-[#216253] bg-[#0c1723] px-2 py-2">
+                            <div className="mb-1.5 flex items-center justify-between gap-1">
                               <span className="text-[9px] font-mono font-extrabold tracking-[0.1em] text-emerald-200">PE WALL</span>
                               <span className={
                                 'text-[8px] font-mono font-bold tracking-wide ' +
@@ -882,34 +873,25 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                                 {inspectorPeMoved ? 'MOVED' : 'HELD'}
                               </span>
                             </div>
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="text-[8px] font-mono text-slate-500">PREV</span>
-                              <strong className="min-w-0 truncate text-[10px] font-mono font-semibold tabular-nums text-slate-300">
-                                {fmtStrike(inspectorPePreviousWall)}
-                              </strong>
-                              <span className="text-slate-600">→</span>
-                              <span className="text-[8px] font-mono text-slate-500">NOW</span>
-                              <strong className="min-w-0 truncate text-[11px] font-mono font-extrabold tabular-nums text-emerald-100">
+                            {inspectorPeMoved && (
+                              <div className="mb-1.5 border-b border-dashed border-[#1d493f] pb-1.5">
+                                <div className="text-[8px] font-mono tracking-wide text-slate-500">PREVIOUS</div>
+                                <div className="mt-0.5 whitespace-nowrap text-[12px] font-mono font-semibold tabular-nums text-slate-300">
+                                  {fmtStrike(inspectorPePreviousWall)}
+                                </div>
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="text-[8px] font-mono font-bold tracking-wide text-slate-400">
+                                {inspectorPeMoved ? 'CURRENT' : 'WALL STRIKE'}
+                              </div>
+                              <div className="mt-0.5 whitespace-nowrap text-[14px] font-mono font-extrabold tabular-nums text-emerald-100">
                                 {fmtStrike(inspectorPeCurrentWall)}
-                              </strong>
-                            </div>
-                            <div className="mt-1.5 grid grid-cols-2 gap-1 border-t border-dashed border-[#1d493f] pt-1">
-                              <div className="min-w-0">
-                                <div className="text-[7px] font-mono tracking-wide text-slate-500">OI BEFORE</div>
-                                <div className="truncate text-[9px] font-mono tabular-nums text-slate-300">
-                                  {fmtOi(inspectorPePreviousOi)}
-                                </div>
-                              </div>
-                              <div className="min-w-0 text-right">
-                                <div className="text-[7px] font-mono tracking-wide text-slate-500">OI AFTER</div>
-                                <div className="truncate text-[9px] font-mono font-bold tabular-nums text-emerald-200">
-                                  {fmtOi(inspectorPeCurrentOi)}
-                                </div>
                               </div>
                             </div>
-                            <div className="mt-1 border-t border-dashed border-[#1d493f] pt-1">
-                              <div className="text-[7px] font-mono tracking-wide text-slate-500">DISTANCE TO SPOT</div>
-                              <div className="text-[10px] font-mono font-bold tabular-nums text-emerald-200">
+                            <div className="mt-1.5 border-t border-dashed border-[#1d493f] pt-1.5">
+                              <div className="text-[8px] font-mono tracking-wide text-slate-400">DISTANCE TO SPOT</div>
+                              <div className="mt-0.5 whitespace-nowrap text-[11px] font-mono font-bold tabular-nums text-emerald-200">
                                 {fmtDistance(inspectorPeDistance)}
                               </div>
                             </div>
