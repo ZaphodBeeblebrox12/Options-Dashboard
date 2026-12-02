@@ -754,88 +754,142 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                 </svg>
                 {(inspectorEvent || inspectorPoint) && inspectorPosition && (
                   <div
-                    className={`absolute z-30 w-60 rounded-md border border-slate-500/70 bg-slate-950/95 px-3 py-2 shadow-xl shadow-black/50 backdrop-blur-sm ${
-                      pinnedEvent ? 'pointer-events-none ring-1 ring-amber-400/60' : 'pointer-events-none'
-                    }`}
+                    className={
+                      'absolute z-30 w-[288px] max-w-full rounded-lg border border-slate-600/90 bg-slate-950/95 px-3 py-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.72)] ring-1 ring-black/60 backdrop-blur-md ' +
+                      (pinnedEvent ? 'pointer-events-none ring-amber-400/70' : 'pointer-events-none')
+                    }
                     style={{
-                      left: `clamp(8px, ${inspectorPosition.x + 14}px, calc(100% - 248px))`,
-                      top: `clamp(8px, ${inspectorPosition.y - 100}px, calc(100% - 180px))`,
+                      left: 'clamp(8px, ' + (inspectorPosition.x + 14) + 'px, calc(100% - 296px))',
+                      top: 'clamp(8px, ' + (inspectorPosition.y - 112) + 'px, calc(100% - 224px))',
                     }}
                     role="status"
                     aria-live="polite"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-[10px] font-mono font-bold ${
-                        inspectorEvent
-                          ? inspectorEvent.side === 'CE' ? 'text-red-300' : 'text-emerald-300'
-                          : 'text-sky-300'
-                      }`}>
-                        {inspectorEvent ? `${inspectorEvent.side} WALL SHIFT` : 'PRICE / WALL SNAPSHOT'}
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-700/80 pb-2">
+                      <span
+                        className={
+                          'inline-flex items-center rounded border px-2 py-1 text-[10px] font-mono font-extrabold tracking-[0.08em] ' +
+                          (inspectorEvent
+                            ? inspectorEvent.side === 'CE'
+                              ? 'border-red-400/40 bg-red-500/15 text-red-200'
+                              : 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                            : 'border-sky-400/40 bg-sky-500/15 text-sky-200')
+                        }
+                      >
+                        {inspectorEvent ? inspectorEvent.side + ' WALL SHIFT' : 'PRICE / WALL SNAPSHOT'}
                       </span>
-                      <span className="text-[10px] font-mono tabular-nums text-white">
+                      <span className="rounded border border-slate-700 bg-slate-800/90 px-2 py-1 text-[10px] font-mono font-semibold tabular-nums text-slate-100">
                         {inspectorPoint ? timeLabel(inspectorPoint.timestamp, true) : ''}
                       </span>
                     </div>
+
                     {inspectorIsFuture && (
-                      <div className="mt-1 text-[9px] font-mono font-bold tracking-wide text-amber-300">
+                      <div className="mt-2 rounded border border-amber-400/30 bg-amber-400/10 px-2 py-1 text-[9px] font-mono font-bold tracking-wide text-amber-200">
                         FUTURE SESSION CONTEXT
                       </div>
                     )}
+
                     {inspectorEvent && (
-                      <>
-                        <div className="mt-1.5 flex items-center gap-2 text-xs font-mono tabular-nums">
-                          <span className="text-slate-300">{fmtStrike(inspectorEvent.from_strike)}</span>
-                          <span className={inspectorEvent.side === 'CE' ? 'text-red-300' : 'text-emerald-300'}>→</span>
-                          <strong className={inspectorEvent.side === 'CE' ? 'text-red-200' : 'text-emerald-200'}>
-                            {fmtStrike(inspectorEvent.to_strike)}
-                          </strong>
+                      <div className="mt-2">
+                        <div className="grid grid-cols-[minmax(0,1fr)_20px_minmax(0,1fr)] items-center gap-1.5">
+                          <div className="min-w-0 rounded-md border border-slate-600/80 bg-slate-800/70 px-2 py-2">
+                            <div className="text-[9px] font-mono font-semibold tracking-wide text-slate-300">PREVIOUS WALL</div>
+                            <div className="mt-1 truncate text-[13px] font-mono font-extrabold tabular-nums text-white">
+                              {fmtStrike(inspectorEvent.from_strike)}
+                            </div>
+                          </div>
+                          <span className="text-center text-lg text-slate-400">→</span>
+                          <div
+                            className={
+                              'min-w-0 rounded-md border px-2 py-2 ' +
+                              (inspectorEvent.side === 'CE'
+                                ? 'border-red-400/70 bg-red-500/15'
+                                : 'border-emerald-400/70 bg-emerald-500/15')
+                            }
+                          >
+                            <div
+                              className={
+                                'text-[9px] font-mono font-semibold tracking-wide ' +
+                                (inspectorEvent.side === 'CE' ? 'text-red-200' : 'text-emerald-200')
+                              }
+                            >
+                              CURRENT WALL
+                            </div>
+                            <div
+                              className={
+                                'mt-1 truncate text-[13px] font-mono font-extrabold tabular-nums ' +
+                                (inspectorEvent.side === 'CE' ? 'text-red-100' : 'text-emerald-100')
+                              }
+                            >
+                              {fmtStrike(inspectorEvent.to_strike)}
+                            </div>
+                          </div>
                         </div>
-                        <div className="mt-1 text-[9px] font-mono text-slate-400">
-                          OI: {fmtOi(inspectorEvent.from_oi)} → {fmtOi(inspectorEvent.to_oi)}
-                        </div>
-                      </>
-                    )}
-                    {inspectorPoint && (
-                      <div className="mt-2 space-y-1 border-t border-white/10 pt-2">
-                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
-                          <span className="text-sky-300">SPOT</span>
-                          <strong className="tabular-nums text-sky-100">{fmtStrike(inspectorPoint.spot)}</strong>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
-                          <span className="text-red-300">CE WALL</span>
-                          <strong className="tabular-nums text-red-100">{fmtStrike(inspectorPoint.ce_wall)}</strong>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
-                          <span className="text-emerald-300">PE WALL</span>
-                          <strong className="tabular-nums text-emerald-100">{fmtStrike(inspectorPoint.pe_wall)}</strong>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 text-[9px] font-mono">
-                          <span className="text-slate-400">CE DISTANCE</span>
-                          <span className="tabular-nums text-red-200">{fmtDistance(inspectorCeDistance)}</span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 text-[9px] font-mono">
-                          <span className="text-slate-400">PE DISTANCE</span>
-                          <span className="tabular-nums text-emerald-200">{fmtDistance(inspectorPeDistance)}</span>
+                        <div className="mt-1.5 grid grid-cols-2 gap-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[9px] font-mono font-semibold tracking-wide text-slate-400">OI BEFORE</span>
+                            <strong className="text-[10px] font-mono tabular-nums text-slate-200">{fmtOi(inspectorEvent.from_oi)}</strong>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[9px] font-mono font-semibold tracking-wide text-slate-400">OI AFTER</span>
+                            <strong className="text-[10px] font-mono tabular-nums text-emerald-200">{fmtOi(inspectorEvent.to_oi)}</strong>
+                          </div>
                         </div>
                       </div>
                     )}
-                    <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-1.5">
+
+                    {inspectorPoint && (
+                      <div className="mt-2 border-t border-slate-700/80 pt-2">
+                        <div className="flex items-center justify-between gap-3 rounded bg-slate-900/80 px-2.5 py-1.5">
+                          <span className="text-[10px] font-mono font-bold tracking-wide text-sky-300">SPOT PRICE</span>
+                          <strong className="text-[12px] font-mono font-extrabold tabular-nums text-white">
+                            {fmtStrike(inspectorPoint.spot)}
+                          </strong>
+                        </div>
+                        <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                          <div className="flex items-center justify-between gap-1.5 rounded border border-red-500/30 bg-red-500/10 px-2 py-1.5">
+                            <span className="text-[9px] font-mono font-bold tracking-wide text-red-200">CE WALL</span>
+                            <strong className="text-[11px] font-mono font-bold tabular-nums text-white">{fmtStrike(inspectorPoint.ce_wall)}</strong>
+                          </div>
+                          <div className="flex items-center justify-between gap-1.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5">
+                            <span className="text-[9px] font-mono font-bold tracking-wide text-emerald-200">PE WALL</span>
+                            <strong className="text-[11px] font-mono font-bold tabular-nums text-white">{fmtStrike(inspectorPoint.pe_wall)}</strong>
+                          </div>
+                        </div>
+                        <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                          <div className="rounded border border-red-500/20 bg-red-500/[0.07] px-2 py-1">
+                            <div className="text-[9px] font-mono font-semibold tracking-wide text-slate-300">CE DISTANCE</div>
+                            <div className="mt-0.5 text-[11px] font-mono font-bold tabular-nums text-red-200">
+                              {fmtDistance(inspectorCeDistance)}
+                            </div>
+                          </div>
+                          <div className="rounded border border-emerald-500/20 bg-emerald-500/[0.07] px-2 py-1">
+                            <div className="text-[9px] font-mono font-semibold tracking-wide text-slate-300">PE DISTANCE</div>
+                            <div className="mt-0.5 text-[11px] font-mono font-bold tabular-nums text-emerald-200">
+                              {fmtDistance(inspectorPeDistance)}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-700/80 pt-1.5">
                       {pinnedEvent ? (
                         <>
-                          <span className="flex items-center gap-1 text-[9px] font-mono font-bold tracking-wide text-amber-300">
-                            <Lock className="h-3 w-3" /> PINNED FOR STUDY
+                          <span className="flex items-center gap-1.5 text-[10px] font-mono font-bold tracking-wide text-amber-200">
+                            <Lock className="h-3.5 w-3.5" /> PINNED FOR STUDY
                           </span>
                           <button
                             type="button"
                             onClick={unlockPinnedEvent}
-                            className="pointer-events-auto inline-flex items-center gap-1 rounded px-1.5 py-1 text-[9px] font-mono font-bold text-slate-200 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-300"
+                            className="pointer-events-auto inline-flex items-center gap-1.5 rounded border border-slate-600 bg-slate-800 px-2 py-1 text-[10px] font-mono font-bold text-slate-100 hover:border-slate-400 hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-300"
                             title="Unlock this wall inspection"
                           >
                             <Unlock className="h-3 w-3" /> UNLOCK
                           </button>
                         </>
                       ) : (
-                        <span className="text-[9px] font-mono text-slate-500">DOUBLE-CLICK DOT TO PIN</span>
+                        <span className="text-[9px] font-mono font-semibold tracking-wide text-slate-400">DOUBLE-CLICK WALL DOT TO PIN</span>
                       )}
                     </div>
                   </div>
