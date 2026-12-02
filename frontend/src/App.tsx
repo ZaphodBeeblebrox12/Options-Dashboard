@@ -241,7 +241,7 @@ function App() {
   const isLiveSession = liveMode && marketStatus?.market_open === true;
   const isClosedLiveView = liveMode && marketStatus?.market_open === false;
 
-  const timestamps = useSnapshots(selectedDate, selectedIndex, isLiveSession);
+  const { timestamps, isLoading: timestampsLoading } = useSnapshots(selectedDate, selectedIndex, isLiveSession);
   const currentTimestamp = (currentIndex >= 0 && currentIndex < timestamps.length) ? timestamps[currentIndex] : null;
   const { snapshot, isLoading: snapshotLoading } = useSnapshot(currentTimestamp, selectedIndex, isLiveSession);
   const gexHistory = useGexHistory(selectedDate, selectedIndex, isLiveSession);
@@ -1013,7 +1013,7 @@ function App() {
           selectedStrike={selectedStrike} onSelectStrike={handleSelectStrike}
           buildupDate={selectedDate} buildupTimestamp={!isLiveSession ? (currentTimestamp || undefined) : undefined}
           indexName={selectedIndex} timestamp={timestamp} historyDate={selectedDate} liveMode={isLiveSession} canArm={canArmWallWatch}
-          isLoading={!isLiveSession && snapshotLoading}
+          isLoading={!isLiveSession && (timestampsLoading || (timestamps.length > 0 && currentTimestamp == null) || snapshotLoading)}
           emptyTitle={isLiveSession
             ? 'Waiting for live option data'
             : isClosedLiveView

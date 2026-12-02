@@ -50,32 +50,61 @@ export function useApi() {
 
 // ── useSnapshots ───────────────────────────────────────────────
 export function useSnapshots(date: string, index: string, liveMode: boolean) {
-  const [timestampState, setTimestampState] = useState<{ key: string; data: string[] }>({ key: '', data: [] });
+  const [timestampState, setTimestampState] = useState<{
+    key: string;
+    data: string[];
+    loading: boolean;
+  }>({ key: '', data: [], loading: true });
   const { fetchJson } = useApi();
   const lastGoodRef = useRef<{ key: string; data: string[] } | null>(null);
+  const requestKey = date && index ? `${date}|${index}` : '';
 
   useEffect(() => {
-    if (!date || !index) return;
-    const key = `${date}|${index}`;
+    if (!requestKey) {
+      setTimestampState({ key: '', data: [], loading: false });
+      return;
+    }
+
+    let active = true;
+    const key = requestKey;
+
+    // A new date/index must stay in a loading state until its timestamp list
+    // has resolved. Keep already-loaded data in place during same-key refreshes.
+    setTimestampState((current) => current.key === key
+      ? current
+      : { key, data: [], loading: true });
 
     const load = () => {
-      fetchJson(`/api/snapshots?date=${date}&index=${index}`).then((data) => {
-        if (data?.timestamps) {
-          setTimestampState({ key, data: data.timestamps });
-          lastGoodRef.current = { key, data: data.timestamps };
+      fetchJson(`/api/snapshots?date=${encodeURIComponent(date)}&index=${encodeURIComponent(index)}`).then((data) => {
+        if (!active) return;
+
+        if (Array.isArray(data?.timestamps)) {
+          const next = { key, data: data.timestamps as string[], loading: false };
+          setTimestampState(next);
+          lastGoodRef.current = { key, data: next.data };
         } else if (lastGoodRef.current?.key === key) {
-          setTimestampState({ key, data: lastGoodRef.current.data });
+          setTimestampState({ key, data: lastGoodRef.current.data, loading: false });
+        } else {
+          setTimestampState((current) => current.key === key
+            ? { ...current, loading: false }
+            : { key, data: [], loading: false });
         }
       });
     };
 
     load();
-    if (!liveMode) return;
-    const interval = setInterval(load, 30000);
-    return () => clearInterval(interval);
-  }, [date, index, fetchJson, liveMode]);
+    const interval = liveMode ? window.setInterval(load, 30000) : null;
+    return () => {
+      active = false;
+      if (interval != null) window.clearInterval(interval);
+    };
+  }, [date, index, requestKey, fetchJson, liveMode]);
 
-  return timestampState.key === `${date}|${index}` ? timestampState.data : [];
+  const matchesCurrentRequest = timestampState.key === requestKey;
+  return {
+    timestamps: matchesCurrentRequest ? timestampState.data : [],
+    isLoading: Boolean(requestKey && (!matchesCurrentRequest || timestampState.loading)),
+  };
 }
 
 // ── useSnapshot ────────────────────────────────────────────────
