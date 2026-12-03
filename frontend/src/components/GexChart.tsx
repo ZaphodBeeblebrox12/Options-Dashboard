@@ -355,7 +355,7 @@ const GexChartComponent: React.FC<GexChartProps> = ({ data, atmStrike, maxPain, 
         </div>
       </div>
 
-      <div ref={chartWrapRef} style={{ height: chartHeight }} className="relative">
+      <div ref={chartWrapRef} style={{ height: chartHeight }} className="relative z-0">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             data={chartData}
