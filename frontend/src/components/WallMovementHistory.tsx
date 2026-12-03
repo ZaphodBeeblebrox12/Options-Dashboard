@@ -372,24 +372,9 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
     : null;
   const inspectorIsFuture = !!cutoff && !!inspectorPoint &&
     canonicalTimestamp(inspectorPoint.timestamp) > cutoff;
-  // Keep the pointer/crosshair visible by placing the inspector on whichever
-  // side has room. Near the right edge it flips left instead of clamping over
-  // the chart point the user is trying to inspect.
-  const inspectorLeft = inspectorPosition
-    ? (() => {
-        const wrapperWidth = chartWrapRef.current?.clientWidth ?? chart?.width ?? 900;
-        const edge = 8;
-        const gap = 14;
-        const tooltipWidth = Math.min(320, Math.max(0, wrapperWidth - edge * 2));
-        const leftSpace = inspectorPosition.x - gap - edge;
-        const rightSpace = wrapperWidth - inspectorPosition.x - gap - edge;
-        const placeLeft = rightSpace < tooltipWidth && leftSpace > rightSpace;
-        const candidate = placeLeft
-          ? inspectorPosition.x - gap - tooltipWidth
-          : inspectorPosition.x + gap;
-        return Math.max(edge, Math.min(candidate, wrapperWidth - tooltipWidth - edge));
-      })()
-    : 8;
+  // Keep the snapshot inspector in one predictable horizontal position.
+  // Its data follows the inspected point, but the card itself stays right-aligned
+  // to the chart so it never jumps from one side of the cursor to the other.
   const activeEvent = pinnedEvent ?? hoveredEvent ?? selectedEvent;
   const activeEventKey = activeEvent ? eventKey(activeEvent) : null;
 
@@ -744,7 +729,7 @@ const WallMovementHistoryComponent: React.FC<WallMovementHistoryProps> = ({
                       (pinnedEvent ? 'pointer-events-none ring-1 ring-amber-400/70' : 'pointer-events-none')
                     }
                     style={{
-                      left: inspectorLeft,
+                      right: 8,
                       '--inspector-top': 'clamp(8px, ' + (inspectorPosition.y - 100) + 'px, calc(100% - 188px))',
                     } as React.CSSProperties}
                     role="status"
